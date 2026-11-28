@@ -3,7 +3,9 @@
 //! ```text
 //! kota                 insan okunur özet
 //! kota --json          JSON anlık görüntü (GNOME eklentisiyle aynı şema)
-//! kota --waybar        Waybar özel modülü
+//! kota --waybar        Waybar özel modülü (`--watch`: her güncellemede bir satır)
+//! kota statusline      Claude Code durum satırı (stdin'deki oturum JSON'unu okur)
+//! kota tray            KDE / XFCE / Cinnamon tepsi simgesi (StatusNotifierItem)
 //! kota daemon          D-Bus servisi (systemd kullanıcı birimi çalıştırır)
 //! kota connect claude  giriş için terminal aç
 //! kota config          yapılandırma yolu ve geçerli ayarlar
@@ -23,6 +25,9 @@ mod focus;
 mod i18n;
 mod keyring;
 mod render;
+mod statusline;
+#[cfg(feature = "tray")]
+mod tray;
 
 use std::io::IsTerminal;
 use std::process::ExitCode;
@@ -47,6 +52,9 @@ struct Cli {
     /// Waybar `custom` modülü için JSON yaz.
     #[arg(long)]
     waybar: bool,
+    /// `--waybar` ile: çıkmadan her güncellemede yeni satır yaz (Waybar'da `interval` gerekmez).
+    #[arg(long, requires = "waybar")]
+    watch: bool,
     /// Servisi kullanma; sağlayıcıları doğrudan sorgula.
     #[arg(long)]
     direct: bool,
@@ -89,7 +97,19 @@ enum Cmd {
     Resume,
     /// Çalışan AI ajanlarını listele.
     Agents,
-    /// Hesap profilleri (Claude, Codex): list | save <sağlayıcı> [ad] | use <sağlayıcı> <ad> | remove <sağlayıcı> <ad>
+    /// Tek satır özet: Claude Code `statusLine` komutu ya da istem için.
+    Statusline {
+        /// Gösterilecek sağlayıcı (varsayılan: Claude Code içinde claude, yoksa en dolu).
+        #[arg(long)]
+        provider: Option<String>,
+        /// ANSI renkleri kapat.
+        #[arg(long)]
+        no_color: bool,
+    },
+    /// Tepsi simgesi (KDE Plasma, XFCE, Cinnamon, MATE; servis gerekir).
+    #[cfg(feature = "tray")]
+    Tray,
+    /// Hesap profilleri (tüm sağlayıcılar): list | save <sağlayıcı> [ad] | use <sağlayıcı> <ad> | remove <sağlayıcı> <ad>
     Account {
         #[arg(value_parser = ["list", "save", "use", "remove"])]
         action: String,
@@ -279,6 +299,40 @@ async fn main() -> ExitCode {
                 );
             }
             ExitCode::SUCCESS
+        }
+        Some(Cmd::Statusline { ref provider, no_color }) => {
+            let input = statusline::read_stdin_json();
+            let snap = statusline::obtain().await;
+            let color = !no_color && std::env::var_os("NO_COLOR").is_none();
+            let now = chrono::Local::now().fixed_offset();
+            println!(
+                "{}",
+                statusline::render(snap.as_ref(), input.as_ref(), provider.as_deref(), Lang::detect(), color, now)
+            );
+            ExitCode::SUCCESS
+        }
+        #[cfg(feature = "tray")]
+        Some(Cmd::Tray) => {
+            init_logging("warn");
+            match tray::run().await {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("kota: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        None if cli.watch => {
+            init_logging("warn");
+            let lang = Lang::detect();
+            dbus::watch(move |snap| {
+                use std::io::Write;
+                let now = chrono::Local::now().fixed_offset();
+                let mut out = std::io::stdout().lock();
+                let _ = writeln!(out, "{}", render::waybar(&snap, lang, now));
+                let _ = out.flush();
+            })
+            .await
         }
         None => {
             init_logging("warn");

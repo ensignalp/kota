@@ -15,6 +15,7 @@ const KINDS: &[(&str, &str, &[&str])] = &[
     ("claude", "Claude Code", &["claude", "@anthropic-ai/claude-code"]),
     ("codex", "Codex", &["codex", "@openai/codex"]),
     ("gemini", "Gemini CLI", &["gemini", "@google/gemini-cli"]),
+    ("agy", "Antigravity CLI", &["agy"]),
     ("copilot", "Copilot CLI", &["copilot", "@github/copilot"]),
     ("cursor", "Cursor Agent", &["cursor-agent"]),
     ("qwen", "Qwen Code", &["qwen", "@qwen-code/qwen-code"]),
@@ -96,6 +97,10 @@ fn classify(p: &Proc) -> Option<(&'static str, &'static str)> {
     let joined = p.argv.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     // Yalnızca süreç adına bak: tam yol (ör. …/claude-acp/node_modules/…/claude) asıl ajanı da içerebilir.
     if ADAPTERS.iter().any(|a| arg0.contains(a) || exe.contains(a)) {
+        return None;
+    }
+    // Antigravity'nin arka plan süreçleri (IDE/Kota hub'ı, güncelleyici) ajan değildir.
+    if (arg0 == "agy" || exe == "agy") && p.argv.iter().any(|a| a == "--hub" || a == "--bg-updater") {
         return None;
     }
     for (kind, name, keys) in KINDS {
@@ -368,6 +373,14 @@ mod tests {
             start_ticks: 0,
             rss_kb: 0,
         }
+    }
+
+    #[test]
+    fn antigravity_cli_but_not_its_background_processes() {
+        let exe = "/home/u/.gemini/bin/agy";
+        assert_eq!(classify(&p(&["/home/u/.local/bin/agy"], exe)).unwrap().0, "agy");
+        assert!(classify(&p(&[exe, "--hub", "--hub-port=1"], exe)).is_none());
+        assert!(classify(&p(&[exe, "--bg-updater", "--app_data_dir=kota"], exe)).is_none());
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! oturum) son başarılı pencereler "eski veri" olarak korunur; sıfırlanma
 //! zamanı geçmiş pencereler %0'dan başlayan tahmine çevrilir.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +15,7 @@ use chrono::{DateTime, Local, Utc};
 use crate::config::{Config, Thresholds};
 use crate::forecast::History;
 use crate::locallogs::{HOURS, hours_start};
-use crate::model::{Activity, ProviderReport, Snapshot, Source, Status};
+use crate::model::{Activity, ProviderReport, ServiceStatus, Snapshot, Source, Status};
 use crate::paths;
 use crate::providers::{self, EnvKeys, FetchContext, KeyStore, Provider};
 
@@ -28,16 +29,34 @@ pub struct Engine {
     http: reqwest::Client,
     last: Option<Snapshot>,
     history: History,
-    /// Günlük geçmiş: (hesaplandığı an, ilk gün, gün başına token).
-    daily: Option<(DateTime<Utc>, chrono::NaiveDate, Vec<u64>)>,
+    /// Günlük geçmiş: (hesaplandığı an, geçmiş).
+    daily: Option<(DateTime<Utc>, DailyHistory)>,
+    /// Durum sayfaları: sayfa kökü → son durum; son okuma anı.
+    service: HashMap<&'static str, ServiceStatus>,
+    service_at: Option<DateTime<Utc>>,
+    /// Döviz kurları (yalnız USD dışı para birimi seçiliyse alınır).
+    rates: crate::fx::Rates,
+}
+
+/// Durum sayfalarının okunma aralığı.
+const SERVICE_EVERY_MINUTES: i64 = 5;
+
+/// Son N günün gün başına token ve tahmini maliyeti.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DailyHistory {
+    pub first: chrono::NaiveDate,
+    pub tokens: Vec<u64>,
+    pub cost: Vec<f64>,
+    /// Fiyatı bilinmeyen modellerin toplam token'ı.
+    pub unpriced: u64,
 }
 
 /// Geçmiş grafiğinin gün sayısı ve yeniden hesaplama aralığı.
 pub const HISTORY_DAYS: usize = 30;
 const HISTORY_EVERY_MINUTES: i64 = 30;
 
-/// Claude ve Codex yerel loglarından son `days` günün günlük token toplamı.
-pub fn daily_history(now: DateTime<Utc>, days: usize) -> (chrono::NaiveDate, Vec<u64>) {
+/// Claude ve Codex yerel loglarından son `days` günün günlük token ve maliyet toplamı.
+pub fn daily_history(now: DateTime<Utc>, days: usize) -> DailyHistory {
     use crate::locallogs::{claude, codex};
     let today = now.with_timezone(&Local).date_naive();
     let first = today - chrono::Duration::days(days as i64 - 1);
@@ -47,20 +66,29 @@ pub fn daily_history(now: DateTime<Utc>, days: usize) -> (chrono::NaiveDate, Vec
         .map(|t| t.with_timezone(&Utc))
         .unwrap_or(now - chrono::Duration::days(days as i64));
     let day = |t: DateTime<Utc>| t.with_timezone(&Local).date_naive();
-    let mut v = vec![0u64; days];
+    let mut tokens = vec![0u64; days];
+    let mut cost = vec![0f64; days];
+    let mut unpriced = 0u64;
     let maps = [
         claude::daily_tokens(&paths::claude_config_dir().join("projects"), since, day),
         codex::daily_tokens(&paths::codex_home().join("sessions"), since, day),
     ];
     for m in maps {
-        for (d, n) in m {
+        for (d, t) in m {
             let i = (d - first).num_days();
             if (0..days as i64).contains(&i) {
-                v[i as usize] += n;
+                tokens[i as usize] += t.tokens;
+                cost[i as usize] += t.cost.usd;
+                unpriced += t.cost.unpriced_tokens;
             }
         }
     }
-    (first, v)
+    DailyHistory {
+        first,
+        tokens,
+        cost,
+        unpriced,
+    }
 }
 
 impl Engine {
@@ -77,6 +105,7 @@ impl Engine {
     }
 
     pub fn with_providers(config: Config, providers: Vec<Arc<dyn Provider>>) -> Self {
+        crate::pricing::set_overrides(config.pricing.clone());
         Self {
             config,
             providers,
@@ -85,18 +114,27 @@ impl Engine {
             last: None,
             history: History::default(),
             daily: None,
+            service: HashMap::new(),
+            service_at: None,
+            rates: crate::fx::Rates::load(),
         }
     }
 
     /// Ayarlar değişince sağlayıcıları yeniden kurar; son değerler korunur,
     /// kapatılan sağlayıcılar anlık görüntüden çıkar.
     pub fn reconfigure(&mut self, config: Config) {
+        crate::pricing::set_overrides(config.pricing.clone());
+        if !config.service_status {
+            self.service.clear();
+            self.service_at = None;
+        }
         self.providers = providers::build(&config, self.keys.clone());
         self.config = config;
         let ids = self.provider_ids();
         if let Some(last) = self.last.as_mut() {
             last.providers.retain(|p| ids.contains(&p.id.as_str()));
             last.paused = self.config.paused;
+            last.fx = self.rates.fx_for(&self.config.currency);
         }
     }
 
@@ -190,36 +228,110 @@ impl Engine {
             self.history.observe(r, now);
         }
         self.history.prune(now);
+        self.refresh_service(now).await;
+        for r in &mut reports {
+            r.service = providers_page(&r.id).and_then(|page| self.service.get(page).cloned());
+        }
         let mut snap = Snapshot::new(reports, now);
+        let ids: Vec<&str> = snap.providers.iter().map(|p| p.id.as_str()).collect();
+        snap.trends = self.history.trends(now, |p, _| ids.contains(&p));
         snap.activity = activity(&snap.providers, now);
         if snap.activity.is_some() {
             let today = now.with_timezone(&Local).date_naive();
-            let stale = self.daily.as_ref().is_none_or(|(at, first, v)| {
+            let stale = self.daily.as_ref().is_none_or(|(at, d)| {
                 (now - *at).num_minutes() >= HISTORY_EVERY_MINUTES
-                    || *first + chrono::Duration::days(v.len() as i64 - 1) != today
+                    || d.first + chrono::Duration::days(d.tokens.len() as i64 - 1) != today
             });
-            if stale
-                && let Ok((first, v)) = tokio::task::spawn_blocking(move || daily_history(now, HISTORY_DAYS)).await
-            {
-                self.daily = Some((now, first, v));
+            if stale && let Ok(d) = tokio::task::spawn_blocking(move || daily_history(now, HISTORY_DAYS)).await {
+                self.daily = Some((now, d));
             }
-            if let (Some(act), Some((_, first, v))) = (snap.activity.as_mut(), self.daily.as_ref()) {
-                let mut v = v.clone();
+            if let (Some(act), Some((_, d))) = (snap.activity.as_mut(), self.daily.as_ref()) {
+                let mut tokens = d.tokens.clone();
+                let mut cost = d.cost.clone();
                 // Bugün canlı tarayıcıdan (her yenilemede güncel).
-                if let Some(last) = v.last_mut() {
+                if let Some(last) = tokens.last_mut() {
                     *last = (*last).max(act.today_tokens);
                 }
-                act.daily = v;
-                act.daily_start = Some(first.format("%Y-%m-%d").to_string());
+                if let (Some(last), Some(today)) = (cost.last_mut(), act.today_cost) {
+                    *last = last.max(today);
+                }
+                act.daily = tokens;
+                act.daily_cost = cost;
+                act.unpriced_tokens = d.unpriced;
+                act.daily_start = Some(d.first.format("%Y-%m-%d").to_string());
             }
         }
         snap.paused = self.config.paused;
+        if !self.config.currency.eq_ignore_ascii_case("USD") {
+            crate::fx::refresh(&self.http, &mut self.rates, now).await;
+            snap.fx = self.rates.fx_for(&self.config.currency);
+        }
         if let Some(prev) = &prev {
             snap.agents = prev.agents.clone();
         }
         self.last = Some(snap.clone());
         snap
     }
+}
+
+impl Engine {
+    /// Etkin sağlayıcıların durum sayfalarını en fazla 5 dakikada bir okur.
+    async fn refresh_service(&mut self, now: DateTime<Utc>) {
+        if !self.config.service_status {
+            return;
+        }
+        if self
+            .service_at
+            .is_some_and(|t| (now - t).num_minutes() < SERVICE_EVERY_MINUTES)
+        {
+            return;
+        }
+        self.service_at = Some(now);
+        let mut pages: Vec<&'static str> = self.providers.iter().filter_map(|p| providers_page(p.id())).collect();
+        pages.sort();
+        pages.dedup();
+        let futs = pages.into_iter().map(|page| {
+            let http = self.http.clone();
+            async move { (page, crate::status::fetch(&http, page, now).await) }
+        });
+        for (page, st) in futures_join(futs).await {
+            match st {
+                Some(st) => {
+                    self.service.insert(page, st);
+                }
+                // Okunamazsa eski değer 30 dakikaya kadar korunur.
+                None => {
+                    if self
+                        .service
+                        .get(page)
+                        .and_then(|s| s.checked_at)
+                        .is_some_and(|t| (now - t).num_minutes() > 30)
+                    {
+                        self.service.remove(page);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn providers_page(id: &str) -> Option<&'static str> {
+    crate::status::page_for(id)
+}
+
+/// Gelecekleri eşzamanlı çalıştırır (ek bağımlılık olmadan).
+async fn futures_join<F: std::future::Future + Send + 'static>(futs: impl Iterator<Item = F>) -> Vec<F::Output>
+where
+    F::Output: Send + 'static,
+{
+    let handles: Vec<_> = futs.map(tokio::spawn).collect();
+    let mut out = Vec::new();
+    for h in handles {
+        if let Ok(v) = h.await {
+            out.push(v);
+        }
+    }
+    out
 }
 
 /// Sağlayıcıların yerel log etkinliğinin toplamı.
@@ -237,6 +349,9 @@ fn activity(reports: &[ProviderReport], now: DateTime<Utc>) -> Option<Activity> 
         }
         act.sessions += l.sessions;
         act.today_tokens += l.today.total;
+        if let Some(c) = l.cost_today {
+            *act.today_cost.get_or_insert(0.0) += c;
+        }
     }
     any.then_some(act)
 }

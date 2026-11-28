@@ -99,16 +99,21 @@ function headline(p) {
 
 export default class KotaPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
+        // Phosphor simgeleri (icons/phosphor/ph-*-symbolic.svg) ad ile kullanılabilsin.
+        const theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default());
+        const phDir = GLib.build_filenamev([this.path, 'icons', 'phosphor']);
+        if (!theme.get_search_path().includes(phDir))
+            theme.add_search_path(phDir);
         const settings = this.getSettings();
         const s = new Strings(resolveLanguage(settings.get_string('language')));
         window._settings = settings;
         window.set_default_size(780, 860);
 
-        const providersPage = new Adw.PreferencesPage({title: s.t('prefs_providers_page'), icon_name: 'view-grid-symbolic'});
+        const providersPage = new Adw.PreferencesPage({title: s.t('prefs_providers_page'), icon_name: 'ph-squares-four-symbolic'});
         const placementPage = this._placementPage(settings, s);
         const appearancePage = this._appearancePage(settings, s);
-        const notifyPage = new Adw.PreferencesPage({title: s.t('prefs_notify_page'), icon_name: 'preferences-system-notifications-symbolic'});
-        const servicePage = new Adw.PreferencesPage({title: s.t('prefs_service_page'), icon_name: 'emblem-system-symbolic'});
+        const notifyPage = new Adw.PreferencesPage({title: s.t('prefs_notify_page'), icon_name: 'ph-bell-symbolic'});
+        const servicePage = new Adw.PreferencesPage({title: s.t('prefs_service_page'), icon_name: 'ph-gear-symbolic'});
         this._tabsOnTop(window, [providersPage, placementPage, appearancePage, notifyPage, servicePage], s);
 
         const notify = new Adw.PreferencesGroup({title: s.t('prefs_notify_page')});
@@ -119,6 +124,7 @@ export default class KotaPreferences extends ExtensionPreferences {
         const fcMin = intSpinRow(settings, 'notify-forecast-minutes', s.t('prefs_forecast_minutes'), 10, 300, 10);
         settings.bind('notify-forecast', fcMin, 'sensitive', Gio.SettingsBindFlags.GET);
         notify.add(fcMin);
+        notify.add(switchRow(settings, 'notify-incident', s.t('prefs_notify_incident'), s.t('prefs_notify_incident_sub')));
         notifyPage.add(notify);
 
         const general = new Adw.PreferencesGroup({title: s.t('prefs_general')});
@@ -147,7 +153,7 @@ export default class KotaPreferences extends ExtensionPreferences {
             } catch {}
             const svc = JSON.parse((await proxy.GetSettingsAsync())[0]);
             providersPage.remove(loading);
-            this._accounts(providersPage, proxy, s);
+            this._accounts(providersPage, proxy, s, catalog);
             this._providersPage(window, providersPage, proxy, settings, s, catalog, snapshot);
             this._thresholds(notifyPage, proxy, s, svc);
             this._service(window, servicePage, proxy, s, svc, general);
@@ -167,7 +173,7 @@ export default class KotaPreferences extends ExtensionPreferences {
         pages.forEach((page, i) => stack.add_titled_with_icon(page, `page${i}`, page.title, page.icon_name));
 
         const header = new Adw.HeaderBar({title_widget: new Adw.WindowTitle({title: 'Kota', subtitle: this.metadata['version-name'] ?? ''})});
-        const searchBtn = new Gtk.ToggleButton({icon_name: 'system-search-symbolic', tooltip_text: s.t('prefs_search')});
+        const searchBtn = new Gtk.ToggleButton({icon_name: 'ph-magnifying-glass-symbolic', tooltip_text: s.t('prefs_search')});
         header.pack_start(searchBtn);
 
         const switcher = new Adw.ViewSwitcher({stack, policy: Adw.ViewSwitcherPolicy.WIDE, halign: Gtk.Align.CENTER});
@@ -210,7 +216,7 @@ export default class KotaPreferences extends ExtensionPreferences {
                         continue;
                     const where = [page.title, expander?.title, group?.title].filter(Boolean).join(' › ');
                     const r = new Adw.ActionRow({title: row.title, subtitle: where, activatable: true, use_markup: false});
-                    r.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+                    r.add_suffix(new Gtk.Image({icon_name: 'ph-caret-right-symbolic'}));
                     r.connect('activated', () => {
                         searchBtn.active = false;
                         entry.text = '';
@@ -251,11 +257,12 @@ export default class KotaPreferences extends ExtensionPreferences {
 
     // ------------------------------------------------------------ hesaplar
 
-    _accounts(page, proxy, s) {
+    _accounts(page, proxy, s, catalog = []) {
         const group = new Adw.PreferencesGroup({title: s.t('prefs_accounts'), description: s.t('prefs_accounts_sub')});
         page.add(group);
         const rows = [];
-        const names = {claude: 'Claude', codex: 'Codex'};
+        const names = Object.fromEntries(catalog.map(c => [c.id, c.name]));
+        const enabled = new Set(catalog.filter(c => c.enabled).map(c => c.id));
         const rebuild = async () => {
             let data = {profiles: [], current: {}};
             try {
@@ -265,11 +272,15 @@ export default class KotaPreferences extends ExtensionPreferences {
             }
             for (const r of rows.splice(0))
                 group.remove(r);
-            for (const id of ['claude', 'codex']) {
-                const exp = new Adw.ExpanderRow({title: names[id],
+            const withProfiles = new Set((data.profiles ?? []).map(p => p.provider));
+            const ids = (data.providers ?? ['claude', 'codex'])
+                .filter(id => enabled.has(id) || withProfiles.has(id) || !catalog.length);
+            for (const id of ids) {
+                const exp = new Adw.ExpanderRow({title: names[id] ?? id,
                     subtitle: data.current?.[id] ? `${s.t('prefs_account_current')}: ${data.current[id]}` : ''});
                 const iconFile = GLib.build_filenamev([this.path, 'icons', 'providers', `${id}.svg`]);
-                const img = Gtk.Image.new_from_file(iconFile);
+                const img = GLib.file_test(iconFile, GLib.FileTest.EXISTS)
+                    ? Gtk.Image.new_from_file(iconFile) : new Gtk.Image({icon_name: 'ph-key-symbolic'});
                 img.pixel_size = 24;
                 exp.add_prefix(img);
                 const mine = (data.profiles ?? []).filter(p => p.provider === id);
@@ -287,7 +298,7 @@ export default class KotaPreferences extends ExtensionPreferences {
                         }));
                         r.add_suffix(use);
                     }
-                    const del = new Gtk.Button({icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat']});
+                    const del = new Gtk.Button({icon_name: 'ph-trash-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat']});
                     del.connect('clicked', () => proxy.RemoveAccountAsync(id, p.name).then(rebuild).catch(e => {
                         r.subtitle = e.message;
                     }));
@@ -302,7 +313,7 @@ export default class KotaPreferences extends ExtensionPreferences {
                     save.title = e.message;
                 }));
                 // EntryRow boşken "uygula" görünmez; boş ad = e-posta için düğme.
-                const quick = new Gtk.Button({icon_name: 'document-save-symbolic', valign: Gtk.Align.CENTER,
+                const quick = new Gtk.Button({icon_name: 'ph-floppy-disk-symbolic', valign: Gtk.Align.CENTER,
                     css_classes: ['flat'], tooltip_text: s.t('prefs_account_save')});
                 quick.connect('clicked', () => save.emit('apply'));
                 save.add_suffix(quick);
@@ -392,7 +403,7 @@ export default class KotaPreferences extends ExtensionPreferences {
                     get.connect('clicked', () => openUri(window, entry.key_url));
                     state.add_suffix(get);
                 }
-                const clear = new Gtk.Button({icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
+                const clear = new Gtk.Button({icon_name: 'ph-trash-symbolic', valign: Gtk.Align.CENTER,
                     tooltip_text: s.t('prefs_key_clear')});
                 clear.add_css_class('flat');
                 clear.connect('clicked', () => proxy.SetApiKeyAsync(entry.id, '').then(() => {
@@ -452,7 +463,7 @@ export default class KotaPreferences extends ExtensionPreferences {
     // ------------------------------------------------------------ yerleşim
 
     _placementPage(settings, s) {
-        const page = new Adw.PreferencesPage({title: s.t('prefs_placement_page'), icon_name: 'view-dual-symbolic'});
+        const page = new Adw.PreferencesPage({title: s.t('prefs_placement_page'), icon_name: 'ph-layout-symbolic'});
 
         const panel = new Adw.PreferencesGroup({title: s.t('prefs_place_panel'), description: s.t('prefs_place_panel_sub')});
         panel.add(switchRow(settings, 'panel-enabled', s.t('prefs_place_panel')));
@@ -502,10 +513,11 @@ export default class KotaPreferences extends ExtensionPreferences {
     // ------------------------------------------------------------ görünüm
 
     _appearancePage(settings, s) {
-        const page = new Adw.PreferencesPage({title: s.t('prefs_appearance_page'), icon_name: 'applications-graphics-symbolic'});
+        const page = new Adw.PreferencesPage({title: s.t('prefs_appearance_page'), icon_name: 'ph-paint-brush-symbolic'});
         const panel = new Adw.PreferencesGroup({title: s.t('prefs_panel')});
         panel.add(comboRow(settings, 'panel-style', s.t('prefs_style'),
-            [['icon', s.t('style_icon')], ['ring', s.t('style_ring')], ['text', s.t('style_text')]]));
+            [['icon', s.t('style_icon')], ['ring', s.t('style_ring')], ['text', s.t('style_text')],
+                ['meter', s.t('style_meter')]]));
         panel.add(comboRow(settings, 'panel-mode', s.t('prefs_mode'),
             [['each', s.t('mode_each')], ['max', s.t('mode_max')]]));
         panel.add(comboRow(settings, 'panel-window-mode', s.t('prefs_panel_windows'),
@@ -518,6 +530,12 @@ export default class KotaPreferences extends ExtensionPreferences {
         page.add(panel);
 
         const menu = new Adw.PreferencesGroup({title: s.t('prefs_menu')});
+        menu.add(comboRow(settings, 'popup-layout', s.t('prefs_layout'),
+            [['cards', s.t('layout_cards')], ['tabs', s.t('layout_tabs')]]));
+        menu.add(comboRow(settings, 'window-style', s.t('prefs_window_style'),
+            [['lines', s.t('window_lines')], ['tiles', s.t('window_tiles')]], s.t('prefs_window_style_sub')));
+        menu.add(comboRow(settings, 'reset-format', s.t('prefs_reset_format'),
+            [['rounded', s.t('reset_rounded')], ['exact', s.t('reset_exact')]], s.t('prefs_reset_format_sub')));
         menu.add(comboRow(settings, 'popup-theme', s.t('prefs_theme'),
             [['auto', s.t('theme_auto')], ['dark', s.t('theme_dark')], ['light', s.t('theme_light')]]));
         menu.add(comboRow(settings, 'bar-colors', s.t('prefs_bar_colors'),
@@ -589,13 +607,22 @@ export default class KotaPreferences extends ExtensionPreferences {
             ['paused', 'prefs_paused', 'prefs_paused_sub'],
             ['claude_refresh_tokens', 'prefs_claude_refresh', 'prefs_claude_refresh_sub'],
             ['local_logs', 'prefs_local_logs', 'prefs_local_logs_sub'],
+            ['service_status', 'prefs_service_status', 'prefs_service_status_sub'],
         ]) {
             const row = new Adw.SwitchRow({title: s.t(title), subtitle: s.t(sub), active: Boolean(svc[key])});
             row.connect('notify::active', () => set({[key]: row.active}));
             group.add(row);
         }
+        // Para birimi: maliyet tahminleri günlük kurla çevrilir (servis ayarı; CLI ve tepsi de kullanır).
+        const codes = svc.currencies ?? ['USD'];
+        const cur = new Adw.ComboRow({title: s.t('prefs_currency'), subtitle: s.t('prefs_currency_sub'),
+            model: Gtk.StringList.new(codes)});
+        cur.add_prefix(new Gtk.Image({icon_name: 'ph-coins-symbolic'}));
+        cur.selected = Math.max(0, codes.indexOf(svc.currency ?? 'USD'));
+        cur.connect('notify::selected', () => set({currency: codes[cur.selected]}));
+        group.add(cur);
         const configRow = new Adw.ActionRow({title: s.t('prefs_open_config'), subtitle: svc.config_path, activatable: true});
-        configRow.add_suffix(new Gtk.Image({icon_name: 'document-open-symbolic'}));
+        configRow.add_suffix(new Gtk.Image({icon_name: 'ph-arrow-square-out-symbolic'}));
         configRow.connect('activated', () => {
             const f = Gio.File.new_for_path(svc.config_path);
             if (!f.query_exists(null))
@@ -604,7 +631,7 @@ export default class KotaPreferences extends ExtensionPreferences {
         });
         group.add(configRow);
         const restart = new Adw.ActionRow({title: s.t('prefs_restart'), subtitle: 'systemctl --user restart kota', activatable: true});
-        restart.add_suffix(new Gtk.Image({icon_name: 'view-refresh-symbolic'}));
+        restart.add_suffix(new Gtk.Image({icon_name: 'ph-arrow-clockwise-symbolic'}));
         restart.connect('activated', () => {
             try {
                 Gio.Subprocess.new(['systemctl', '--user', 'restart', 'kota'], Gio.SubprocessFlags.NONE);

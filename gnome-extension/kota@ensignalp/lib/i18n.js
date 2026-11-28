@@ -26,6 +26,66 @@ const TEXT = {
         connect_opened: 'Giriş için terminal açıldı',
         connect_opened_body: 'Giriş tamamlanınca Kota bağlantıyı kendiliğinden algılar.',
         left: 'kaldı',
+        used: 'kullanıldı',
+        updated_ago: 'Güncellendi: {when}',
+        card_tokens: 'Token',
+        tokens_30d: 'Son 30 gün (tümü): {n} token',
+        card_extra: 'Ek bilgiler',
+        menu_connect: 'Bağlan…',
+        menu_settings: 'Ayarlar…',
+        stat_tokens: 'Token',
+        stat_cost: 'Maliyet',
+        stat_burn: 'Hız',
+        stat_models: 'Modeller',
+        stat_session: 'bu oturum',
+        stat_today: 'bugün',
+        stat_last12: 'son 12 saat',
+        per_min: '/dk',
+        per_hour: '/sa',
+        cost_hint_short: 'API liste fiyatıyla tahmin',
+        legend_total: 'Toplam',
+        prefs_window_style: 'Limit görünümü',
+        prefs_window_style_sub: '5 saatlik, haftalık ve haftalık pay bölümü',
+        window_lines: 'İlerleme çizgileri',
+        window_tiles: 'Kutucuklar (özet kutucukları gibi)',
+        legend_hourly: 'Saatlik',
+        legend_cumulative: 'Biriken toplam',
+        legend_daily: 'Günlük token',
+        legend_avg: 'ortalama',
+        accounts_head: 'Hesap',
+        account_switch: 'Geç',
+        account_switched: 'Hesaba geçildi',
+        prefs_reset_format: 'Yenilenme süresi',
+        prefs_reset_format_sub: 'Özet kutucuğunda kalan süre',
+        reset_rounded: 'Yuvarlanmış (1 sa 56 dk → 2 sa)',
+        reset_exact: 'Tam (1 sa 56 dk)',
+        prefs_currency: 'Para birimi',
+        prefs_currency_sub: 'Maliyet tahminleri günlük kurla çevrilir (open.er-api.com)',
+        prefs_accounts_all: 'Tüm sağlayıcılar',
+        cost_head: 'Maliyet (API eşdeğeri)',
+        cost_today: 'bugün {v}',
+        cost_window: 'bu oturumda {v}',
+        cost_unpriced: '{n} token fiyatsız modelde',
+        cost_hint: 'Yerel loglardaki token × API liste fiyatı; abonelikte bu tutarı ödemezsin.',
+        burn_head: 'Hız',
+        burn_value: '{n} token/dk',
+        burn_cost: '{v}/sa',
+        burn_window: 'son {n} dk',
+        service_head: 'Hizmet durumu',
+        service_minor: 'Küçük aksaklık',
+        service_major: 'Kısmi kesinti',
+        service_critical: 'Büyük kesinti',
+        service_maintenance: 'Bakım',
+        service_open: 'Durum sayfası',
+        notify_incident: 'hizmet sorunu',
+        style_meter: 'İki çubuklu gösterge',
+        prefs_layout: 'Düzen',
+        layout_cards: 'Kartlar',
+        layout_tabs: 'Sekmeler (sağlayıcı başına)',
+        prefs_notify_incident: 'Hizmet kesintileri',
+        prefs_notify_incident_sub: 'Claude / OpenAI / GitHub durum sayfasında kesinti başlayınca bildir',
+        prefs_service_status: 'Durum sayfalarını izle',
+        prefs_service_status_sub: 'Claude, OpenAI ve GitHub durum sayfaları 5 dakikada bir okunur (kimlik bilgisi gönderilmez)',
         weekly_share: 'Haftalık pay',
         stale: 'Son veri',
         local_log: 'yerel log',
@@ -264,6 +324,66 @@ const TEXT = {
         connect_opened: 'Opened a terminal to sign in',
         connect_opened_body: 'Kota detects the new session automatically.',
         left: 'left',
+        used: 'used',
+        updated_ago: 'Updated {when}',
+        card_tokens: 'Tokens',
+        tokens_30d: 'Last 30 days (all): {n} tokens',
+        card_extra: 'Details',
+        menu_connect: 'Connect…',
+        menu_settings: 'Settings…',
+        stat_tokens: 'Tokens',
+        stat_cost: 'Cost',
+        stat_burn: 'Burn rate',
+        stat_models: 'Models',
+        stat_session: 'this session',
+        stat_today: 'today',
+        stat_last12: 'last 12 hours',
+        per_min: '/min',
+        per_hour: '/h',
+        cost_hint_short: 'Estimate at API list price',
+        legend_total: 'Total',
+        prefs_window_style: 'Limit layout',
+        prefs_window_style_sub: '5-hour, weekly and weekly share section',
+        window_lines: 'Progress lines',
+        window_tiles: 'Tiles (like the summary tiles)',
+        legend_hourly: 'Hourly',
+        legend_cumulative: 'Running total',
+        legend_daily: 'Daily tokens',
+        legend_avg: 'average',
+        accounts_head: 'Account',
+        account_switch: 'Switch',
+        account_switched: 'Switched account',
+        prefs_reset_format: 'Reset countdown',
+        prefs_reset_format_sub: 'Time left shown in the summary tile',
+        reset_rounded: 'Rounded (1h 56m → 2h)',
+        reset_exact: 'Exact (1h 56m)',
+        prefs_currency: 'Currency',
+        prefs_currency_sub: 'Cost estimates are converted at the daily rate (open.er-api.com)',
+        prefs_accounts_all: 'All providers',
+        cost_head: 'Cost (API equivalent)',
+        cost_today: '{v} today',
+        cost_window: '{v} this session',
+        cost_unpriced: '{n} tokens on unpriced models',
+        cost_hint: 'Local log tokens × API list price; a subscription does not pay this amount.',
+        burn_head: 'Burn rate',
+        burn_value: '{n} tokens/min',
+        burn_cost: '{v}/h',
+        burn_window: 'last {n} min',
+        service_head: 'Service status',
+        service_minor: 'Minor issue',
+        service_major: 'Partial outage',
+        service_critical: 'Major outage',
+        service_maintenance: 'Maintenance',
+        service_open: 'Status page',
+        notify_incident: 'service issue',
+        style_meter: 'Two-bar meter',
+        prefs_layout: 'Layout',
+        layout_cards: 'Cards',
+        layout_tabs: 'Tabs (one per provider)',
+        prefs_notify_incident: 'Service outages',
+        prefs_notify_incident_sub: 'Notify when the Claude / OpenAI / GitHub status page reports an incident',
+        prefs_service_status: 'Watch status pages',
+        prefs_service_status_sub: 'Reads the Claude, OpenAI and GitHub status pages every 5 minutes (no credentials sent)',
         weekly_share: 'Weekly share',
         stale: 'Last data',
         local_log: 'local log',
@@ -601,6 +721,8 @@ export class Strings {
         case 'not_connected':
             if (code === 'no_api_key')
                 return tr ? 'anahtar gerekli' : 'key needed';
+            if (code === 'not_installed')
+                return tr ? 'kurulu değil' : 'not installed';
             return tr ? 'bağlı değil' : 'not connected';
         case 'expired':
             if (code === 'key_rejected')
@@ -623,6 +745,7 @@ export class Strings {
                 refresh_busy: ['token yenileniyor', 'refreshing token'],
                 refresh_failed: ['token yenilenemedi', 'token refresh failed'],
                 credentials_unreadable: ['giriş dosyası okunamadı', 'credentials unreadable'],
+                local_server: ['yerel sunucu okunamadı', 'local server unavailable'],
             };
             const pair = map[code] ?? ['hata', 'error'];
             return tr ? pair[0] : pair[1];
@@ -754,18 +877,49 @@ export class Strings {
         return sym ? `${sym}${n}` : `${n} ${currency}`;
     }
 
-    localLine(local) {
-        if (!local)
-            return null;
-        const today = local.today?.total ?? 0;
-        const win = local.window?.total ?? 0;
-        if (!today && !win)
-            return null;
-        const t = this.tokens(today), w = win ? this.tokens(win) : null;
-        if (this.tr)
-            return w ? `Yerel log: bugün ${t} token · bu oturumda ${w}` : `Yerel log: bugün ${t} token`;
-        return w ? `Local logs: ${t} tokens today · ${w} this session` : `Local logs: ${t} tokens today`;
+    /** Anlık görüntüdeki para birimi (servis USD dışı seçildiyse kur ile gelir). */
+    setFx(fx) {
+        this._fx = fx ?? null;
     }
+
+    /** `~$12,30` / `~₺624,10` / `~45,10 SAR`: API liste fiyatıyla tahmini tutar. */
+    usd(amount) {
+        const fx = this._fx;
+        const v = fx ? amount * fx.rate : amount;
+        let n = v >= 1000 ? v.toFixed(0) : v.toFixed(2);
+        if (this.tr)
+            n = n.replace('.', ',');
+        if (!fx)
+            return `~$${n}`;
+        return fx.prefix ? `~${fx.symbol}${n}` : `~${n} ${fx.symbol}`;
+    }
+
+    /**
+     * Özet kutucuğu için kalan süre. `rounded`: en yakın tek birime yuvarlar
+     * (1 sa 56 dk → 2 sa, 1 sa 23 dk → 1 sa, 3 g 23 sa → 4 g); `exact`: iki birim.
+     */
+    resetShort(seconds, mode = 'rounded') {
+        if (mode === 'exact')
+            return this.duration(seconds);
+        const mins = Math.max(0, seconds / 60);
+        const [ud, uh, um] = this.tr ? [' g', ' sa', ' dk'] : ['d', 'h', 'm'];
+        if (mins < 60)
+            return `${Math.max(1, Math.round(mins))}${um}`;
+        const hours = Math.round(mins / 60);
+        if (hours < 24)
+            return `${hours}${uh}`;
+        return `${Math.round(mins / 1440)}${ud}`;
+    }
+
+
+
+    /** Durum sayfası göstergesinin adı ("Kısmi kesinti"); sorun yoksa null. */
+    serviceLabel(service) {
+        if (!service || service.indicator === 'none')
+            return null;
+        return this._t[`service_${service.indicator}`] ?? TEXT.en[`service_${service.indicator}`] ?? service.description;
+    }
+
 
     staleSince(iso, nowMs = Date.now()) {
         const ms = parseTime(iso);
@@ -840,7 +994,8 @@ export class Strings {
 
     detailLabel(d) {
         if (this.tr) {
-            const m = {extra_usage: 'Ek kullanım', credits: 'Kredi', key_usage: 'Anahtar kullanımı', voucher: 'Kupon'};
+            const m = {extra_usage: 'Ek kullanım', credits: 'Kredi', key_usage: 'Anahtar kullanımı', voucher: 'Kupon',
+                account: 'Hesap'};
             if (m[d.id])
                 return m[d.id];
         }

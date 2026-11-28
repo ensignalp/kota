@@ -46,6 +46,49 @@ impl KeyStore for SecretToolKeys {
         cache.push((provider.to_string(), v.clone(), Instant::now()));
         v
     }
+
+    fn external(&self, service: &str, username: &str) -> Option<Secret> {
+        external_get(service, username).map(Secret::new)
+    }
+}
+
+// ------------------------------------------------------------ başka uygulamaların girdileri
+//
+// go-keyring biçimi (`service`, `username`); ör. Antigravity CLI: gemini / antigravity.
+
+pub fn external_get(service: &str, username: &str) -> Option<String> {
+    let (out, ok) = run_tool(&["lookup", "service", service, "username", username], false)?;
+    let s = String::from_utf8(out).ok()?;
+    let s = s.trim();
+    (ok && !s.is_empty()).then(|| s.to_string())
+}
+
+pub fn external_store(service: &str, username: &str, data: &str) -> Result<(), String> {
+    let label = format!("Password for '{username}' on '{service}'");
+    let mut child = Command::new("secret-tool")
+        .args(["store", "--label", &label, "service", service, "username", username])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("secret-tool could not be started: {e}"))?;
+    child
+        .stdin
+        .take()
+        .ok_or("no stdin")?
+        .write_all(data.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("keyring refused: {}", String::from_utf8_lossy(&out.stderr).trim()))
+    }
+}
+
+/// Kota'nın sakladığı API anahtarı (yalnız anahtarlık; ortam değişkeni değil).
+pub fn key_get(provider: &str) -> Option<String> {
+    lookup(provider).map(|s| s.expose().to_string())
 }
 
 /// Anahtarlık kilitliyse veya Secret Service yoksa secret-tool süresiz

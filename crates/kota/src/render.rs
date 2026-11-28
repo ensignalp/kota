@@ -85,6 +85,7 @@ fn header_suffix(p: &ProviderReport, lang: Lang, now: DateTime<FixedOffset>) -> 
 }
 
 pub fn human(snap: &Snapshot, lang: Lang, color: bool, now: DateTime<FixedOffset>) -> String {
+    crate::i18n::set_fx(snap.fx.as_ref());
     let st = Style { color };
     let mut out = String::new();
     if snap.providers.is_empty() {
@@ -165,6 +166,28 @@ pub fn human(snap: &Snapshot, lang: Lang, color: bool, now: DateTime<FixedOffset
                 let w = window.map(|w| lang.tokens(w.total));
                 out.push_str(&format!("  {}\n", st.dim(&lang.local_line(&today, w.as_deref()))));
             }
+            if let Some(c) = lang.cost_line(l.cost_today, l.cost_window, l.unpriced_today) {
+                out.push_str(&format!("  {}\n", st.dim(&c)));
+            }
+            if let Some(b) = &l.burn {
+                out.push_str(&format!("  {}\n", st.dim(&lang.burn_line(b))));
+            }
+        }
+        if let Some(sv) = p.service.as_ref().filter(|s| s.indicator != "none") {
+            let color = if kota_core::status::is_incident(sv) { "33" } else { "90" };
+            out.push_str(&format!("  {}\n", st.paint(color, &format!("⚠ {}", lang.service_line(sv)))));
+        }
+    }
+    if let Some(act) = &snap.activity
+        && !act.daily.is_empty()
+    {
+        let tokens: u64 = act.daily.iter().sum();
+        let cost: f64 = act.daily_cost.iter().sum();
+        let cost = (!act.daily_cost.is_empty() && cost > 0.0).then_some(cost);
+        if tokens > 0 {
+            out.push('\n');
+            out.push_str(&st.dim(&lang.history_line(act.daily.len(), tokens, cost, act.unpriced_tokens)));
+            out.push('\n');
         }
     }
     out

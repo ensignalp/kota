@@ -17,6 +17,25 @@ use chrono::{DateTime, Timelike, Utc};
 /// Saatlik etkinlik dizisinin uzunluğu.
 pub const HOURS: usize = 24;
 
+/// Harcama hızı bu kadar dakikanın ortalamasıdır.
+pub const BURN_MINUTES: u32 = 15;
+
+/// Bir günün toplamı (geçmiş grafiği).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct DayTotal {
+    pub tokens: u64,
+    pub cost: crate::pricing::CostSum,
+}
+
+/// Son [`BURN_MINUTES`] dakikada biriken token ve maliyetten hız.
+pub fn burn_rate(tokens: u64, cost: &crate::pricing::CostSum) -> Option<crate::model::Burn> {
+    (tokens > 0).then(|| crate::model::Burn {
+        tokens_per_minute: tokens as f64 / BURN_MINUTES as f64,
+        cost_per_hour: cost.usd().map(|c| c * 60.0 / BURN_MINUTES as f64),
+        minutes: BURN_MINUTES,
+    })
+}
+
 /// `now`un içinde bulunduğu saatin başı.
 pub fn hour_floor(now: DateTime<Utc>) -> DateTime<Utc> {
     now.with_minute(0)

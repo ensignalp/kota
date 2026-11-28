@@ -11,11 +11,14 @@
 pub mod config;
 pub mod engine;
 pub mod forecast;
+pub mod fx;
 pub mod http;
 pub mod jsonx;
 pub mod locallogs;
 pub mod model;
 pub mod paths;
+pub mod pricing;
+pub mod status;
 pub mod providers;
 pub mod secret;
 

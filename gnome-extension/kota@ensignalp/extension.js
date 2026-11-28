@@ -26,6 +26,7 @@ import {KotaDateMenuSection} from './lib/datemenu.js';
 import {Strings, parseTime, resolveLanguage} from './lib/i18n.js';
 import {renderPanel} from './lib/panel.js';
 import {KotaPopup} from './lib/popup.js';
+import {KotaTabsPopup} from './lib/popup-tabs.js';
 import {KotaQuickSettings} from './lib/quicksettings.js';
 import {clearIconCache, setBarMode, setLight} from './lib/widgets.js';
 
@@ -37,7 +38,7 @@ const SEVERITY_LEVEL = {normal: 0, warning: 1, critical: 2};
 const PANEL_KEYS = ['panel-mode', 'panel-style', 'panel-providers', 'panel-windows', 'panel-window-mode', 'panel-icon',
     'panel-letters', 'panel-colored-icons',
     'show-remaining'];
-const LAYOUT_KEYS = ['popup-width', 'usage-columns', 'usage-style', 'accent-color', 'show-tiles', 'show-usage',
+const LAYOUT_KEYS = ['window-style', 'reset-format', 'popup-width', 'usage-columns', 'usage-style', 'accent-color', 'show-tiles', 'show-usage',
     'show-activity', 'show-agents', 'show-filter', 'show-pace', 'show-remaining', 'activity-range'];
 const BACKGROUND_KEYS = ['popup-background', 'popup-opacity'];
 const SURFACE_KEYS = ['qs-mode', 'qs-indicator', 'qs-full', 'datemenu-position', 'datemenu-detail',
@@ -54,7 +55,8 @@ class KotaIndicator extends PanelMenu.Button {
         this.add_child(this._labels);
 
         this.menu.actor.add_style_class_name('kota-menu');
-        this._popup = new KotaPopup({
+        const Popup = ctx.settings.get_string('popup-layout') === 'tabs' ? KotaTabsPopup : KotaPopup;
+        this._popup = new Popup({
             extPath: ctx.extPath,
             settings: ctx.settings,
             strings: ctx.strings,
@@ -65,6 +67,7 @@ class KotaIndicator extends PanelMenu.Button {
         this.menu.connectObject('open-state-changed', (_menu, open) => {
             if (open) {
                 this._popup.update(ctx.state.snapshot, ctx.state.error);
+                this._popup.loadAccounts?.();
                 this._startTick();
             } else {
                 this._stopTick();
@@ -168,6 +171,10 @@ export default class KotaExtension extends Extension {
                 openPopup: () => this._openPopup(),
                 connect: id => this._connect(id),
                 stopAgent: pid => this._client?.stopAgent(pid).catch(e => this._fail(e)),
+                listAccounts: () => this._client?.listAccounts() ?? Promise.resolve(null),
+                switchAccount: (provider, name) => this._client?.switchAccount(provider, name)
+                    .then(() => Main.notify('Kota', `${this._ctx.strings.t('account_switched')}: ${name}`))
+                    .catch(e => this._fail(e)),
                 openPath: p => this._open(`file://${p.replace(/^~/, GLib.get_home_dir())}`),
                 openUrl: u => this._open(u),
             },
@@ -303,7 +310,7 @@ export default class KotaExtension extends Extension {
             this._broadcast();
             return;
         }
-        if (key === 'panel-enabled' || key === 'panel-position' || key === 'panel-index') {
+        if (key === 'panel-enabled' || key === 'panel-position' || key === 'panel-index' || key === 'popup-layout') {
             if (st.get_boolean('panel-enabled'))
                 this._createIndicator();
             else
@@ -426,8 +433,9 @@ export default class KotaExtension extends Extension {
         const wantReset = st.get_boolean('notify-reset');
         const wantExpired = st.get_boolean('notify-expired');
         const wantForecast = st.get_boolean('notify-forecast');
+        const wantIncident = st.get_boolean('notify-incident');
         const aheadMs = st.get_int('notify-forecast-minutes') * 60000;
-        if (!wantThreshold && !wantReset && !wantExpired && !wantForecast)
+        if (!wantThreshold && !wantReset && !wantExpired && !wantForecast && !wantIncident)
             return;
         let state;
         try {
@@ -438,10 +446,25 @@ export default class KotaExtension extends Extension {
         const s = this._ctx.strings;
         const now = Date.now();
         let changed = false;
+        const INCIDENT = {minor: 1, major: 2, critical: 3};
         for (const p of snapshot.providers ?? []) {
             const before = previous?.providers?.find(x => x.id === p.id);
             if (wantExpired && p.status === 'expired' && before?.status === 'ok')
                 Main.notify(`${p.name}: ${s.t('notify_expired')}`, s.status(p));
+            // Durum sayfası kesintisi: seviye yükselince bir kez (durum GSettings'te).
+            const svcKey = `svc|${p.id}`;
+            const svcLevel = INCIDENT[p.service?.indicator] ?? 0;
+            const svcPrev = state[svcKey]?.level ?? 0;
+            if (wantIncident && svcLevel > svcPrev)
+                Main.notify(`${p.name}: ${s.t('notify_incident')}`,
+                    `${s.serviceLabel(p.service)} — ${p.service.description}\n${p.service.url}`);
+            if (svcLevel !== svcPrev && p.service) {
+                if (svcLevel)
+                    state[svcKey] = {level: svcLevel, resets: null};
+                else
+                    delete state[svcKey];
+                changed = true;
+            }
             if (p.status !== 'ok' || p.stale)
                 continue;
             for (const w of p.windows ?? []) {

@@ -24,6 +24,14 @@ pub struct Config {
     pub codex: CodexConfig,
     /// Diğer sağlayıcılar: `[providers.deepseek] enabled = true`.
     pub providers: BTreeMap<String, ProviderToggle>,
+    /// Sağlayıcı durum sayfalarını (kesinti bildirimi) 5 dakikada bir oku.
+    pub service_status: bool,
+    /// Maliyet tahmini için ek/değişen model fiyatları (milyon token başına USD):
+    /// `[pricing."gpt-6"] input = 2.0, output = 8.0`. Anahtar model adı önekidir.
+    pub pricing: BTreeMap<String, crate::pricing::Price>,
+    /// Maliyetlerin gösterileceği para birimi (`USD`, `TRY`, `EUR`, `SAR`…);
+    /// USD dışındakiler günlük kurla çevrilir.
+    pub currency: String,
 }
 
 impl Default for Config {
@@ -35,6 +43,9 @@ impl Default for Config {
             claude: ClaudeConfig::default(),
             codex: CodexConfig::default(),
             providers: BTreeMap::new(),
+            service_status: true,
+            pricing: BTreeMap::new(),
+            currency: "USD".into(),
         }
     }
 }

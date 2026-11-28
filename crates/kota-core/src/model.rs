@@ -26,6 +26,26 @@ pub struct Snapshot {
     /// Düzenli sorgu duraklatıldı.
     #[serde(default)]
     pub paused: bool,
+    /// Pencere yüzdelerinin geçmişi (son 30 gün, 3 saatlik dilimlerde en yüksek değer).
+    #[serde(default)]
+    pub trends: Vec<Trend>,
+    /// Maliyetlerin gösterileceği para birimi (USD ise `None`).
+    #[serde(default)]
+    pub fx: Option<Fx>,
+}
+
+/// USD maliyetlerini seçilen para birimine çevirme bilgisi.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Fx {
+    /// ISO kodu (`TRY`, `EUR`, `SAR`…).
+    pub currency: String,
+    /// 1 USD = `rate` birim.
+    pub rate: f64,
+    pub symbol: String,
+    /// Simge sayıdan önce mi (`₺12,30`) yoksa sonra mı (`45,10 SAR`).
+    pub prefix: bool,
+    #[serde(default)]
+    pub as_of: Option<DateTime<Utc>>,
 }
 
 impl Snapshot {
@@ -38,6 +58,8 @@ impl Snapshot {
             activity: None,
             agents: Vec::new(),
             paused: false,
+            trends: Vec::new(),
+            fx: None,
         }
     }
 
@@ -225,6 +247,52 @@ pub struct LocalUsage {
     /// Son 24 saatte etkinliği olan oturum (log dosyası) sayısı.
     #[serde(default)]
     pub sessions: u32,
+    /// Bugünün API liste fiyatıyla tahmini maliyeti (USD; fiyatı bilinen modeller).
+    #[serde(default)]
+    pub cost_today: Option<f64>,
+    /// Geçerli oturum penceresinin tahmini maliyeti (USD).
+    #[serde(default)]
+    pub cost_window: Option<f64>,
+    /// Bugün fiyatı bilinmeyen modellerin token'ı (maliyete dahil değil).
+    #[serde(default)]
+    pub unpriced_today: u64,
+    /// Son dakikalardaki harcama hızı (etkinlik yoksa `None`).
+    #[serde(default)]
+    pub burn: Option<Burn>,
+}
+
+/// Harcama hızı: son `minutes` dakikanın ortalaması.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Burn {
+    pub tokens_per_minute: f64,
+    /// Saat başına tahmini maliyet (USD).
+    #[serde(default)]
+    pub cost_per_hour: Option<f64>,
+    pub minutes: u32,
+}
+
+/// Bir pencerenin yüzde geçmişi. `values[i]`, `start + i × step_seconds`
+/// diliminde görülen en yüksek yüzde; ölçüm yoksa `None`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Trend {
+    pub provider: String,
+    pub window: String,
+    pub start: DateTime<Utc>,
+    pub step_seconds: u64,
+    pub values: Vec<Option<f64>>,
+}
+
+/// Sağlayıcının durum sayfasındaki genel durum (Statuspage `indicator`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ServiceStatus {
+    /// `none` · `minor` · `major` · `critical` · `maintenance`
+    pub indicator: String,
+    /// Sayfanın İngilizce açıklaması ("All Systems Operational").
+    pub description: String,
+    /// Durum sayfası adresi.
+    pub url: String,
+    #[serde(default)]
+    pub checked_at: Option<DateTime<Utc>>,
 }
 
 /// Saatlik etkinlik özeti (tüm sağlayıcıların yerel logları toplamı).
@@ -241,6 +309,15 @@ pub struct Activity {
     /// `daily[0]`ın yerel tarihi (YYYY-MM-DD).
     #[serde(default)]
     pub daily_start: Option<String>,
+    /// Bugünün tahmini maliyeti (USD; tüm sağlayıcılar).
+    #[serde(default)]
+    pub today_cost: Option<f64>,
+    /// `daily` ile hizalı gün başına tahmini maliyet (USD).
+    #[serde(default)]
+    pub daily_cost: Vec<f64>,
+    /// Son 30 günde fiyatı bilinmeyen modellerin token'ı.
+    #[serde(default)]
+    pub unpriced_tokens: u64,
 }
 
 /// Bakiye veya harcama (API anahtarlı sağlayıcılar).
@@ -344,6 +421,9 @@ pub struct ProviderReport {
     /// Bağlanmak için çalıştırılacak komut (ör. `["claude","auth","login"]`).
     #[serde(default)]
     pub login_command: Option<Vec<String>>,
+    /// Sağlayıcının durum sayfası (kesinti bildirimi).
+    #[serde(default)]
+    pub service: Option<ServiceStatus>,
 }
 
 impl ProviderReport {
@@ -363,6 +443,7 @@ impl ProviderReport {
             details: Vec::new(),
             balance: None,
             login_command: None,
+            service: None,
         }
     }
 

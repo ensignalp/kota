@@ -57,6 +57,25 @@
       <default>45</default>
       <summary>Background opacity when translucent (percent)</summary>
     </key>
+    <key name="popup-layout" type="s">
+      <choices><choice value="cards"/><choice value="tabs"/></choices>
+      <default>'cards'</default>
+      <summary>Popup layout: cards (all providers) or tabs (one provider at a time)</summary>
+    </key>
+    <key name="window-style" type="s">
+      <choices><choice value="lines"/><choice value="tiles"/></choices>
+      <default>'lines'</default>
+      <summary>Limit windows in the provider detail: progress lines or summary-style tiles</summary>
+    </key>
+    <key name="reset-format" type="s">
+      <choices><choice value="rounded"/><choice value="exact"/></choices>
+      <default>'rounded'</default>
+      <summary>Reset countdown in the summary tile: rounded to the nearest unit, or exact</summary>
+    </key>
+    <key name="notify-incident" type="b">
+      <default>true</default>
+      <summary>Notify when a provider status page reports an incident</summary>
+    </key>
     <key name="usage-style" type="s">
       <choices><choice value="rings"/><choice value="bars"/></choices>
       <default>'rings'</default>
@@ -73,9 +92,9 @@
       <summary>Panel position</summary>
     </key>
     <key name="panel-style" type="s">
-      <choices><choice value="icon"/><choice value="ring"/><choice value="text"/></choices>
+      <choices><choice value="icon"/><choice value="ring"/><choice value="text"/><choice value="meter"/></choices>
       <default>'icon'</default>
-      <summary>Panel item style: logo + percent, ring + percent, percent only</summary>
+      <summary>Panel item style: logo + percent, ring + percent, percent only, two-bar meter</summary>
     </key>
     <key name="panel-mode" type="s">
       <choices><choice value="each"/><choice value="max"/></choices>
@@ -148,7 +167,7 @@
       <summary>Columns in the AI usage card</summary>
     </key>
     <key name="accent-color" type="s">
-      <default>'#f5a623'</default>
+      <default>'#3b82f6'</default>
       <summary>Accent color for charts</summary>
     </key>
     <key name="show-tiles" type="b"><default>true</default><summary>Show summary tiles</summary></key>

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kota
+Comment=AI usage limits in the system tray
+Exec=@BINDIR@/kota tray
+Icon=kota
+Terminal=false
+X-GNOME-Autostart-enabled=false
+OnlyShowIn=KDE;XFCE;X-Cinnamon;MATE;Budgie;LXQt;

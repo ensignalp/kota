@@ -12,8 +12,9 @@ use std::time::SystemTime;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 
-use super::{HOURS, TailState, find_jsonl, hour_index, hours_start, tail_lines};
+use super::{BURN_MINUTES, DayTotal, HOURS, TailState, burn_rate, find_jsonl, hour_index, hours_start, tail_lines};
 use crate::jsonx;
+use crate::pricing::CostSum;
 use crate::model::{LocalUsage, TokenTotals};
 
 /// Logdaki bir limit penceresi.
@@ -37,8 +38,11 @@ pub struct RateSample {
 #[derive(Debug, Default)]
 struct FileCache {
     tail: TailState,
-    /// Ufuktan (bugün veya 24 saat öncesi, hangisi erkense) beri kümülatif sayaç noktaları.
-    points: Vec<(DateTime<Utc>, TokenTotals)>,
+    /// Ufuktan (bugün veya 24 saat öncesi, hangisi erkense) beri kümülatif sayaç
+    /// noktaları ve o andaki model (`turn_context`'ten).
+    points: Vec<(DateTime<Utc>, TokenTotals, Option<String>)>,
+    /// Dosyada son görülen model.
+    model: Option<String>,
     /// Ufuktan önceki son kümülatif sayaç.
     baseline: Option<TokenTotals>,
     rate: Option<RateSample>,
@@ -96,13 +100,18 @@ impl CodexLogScanner {
             let FileCache {
                 tail,
                 points,
+                model,
                 baseline,
                 rate,
             } = cache;
             if let Err(e) = tail_lines(&f.path, tail, |line| {
                 let Some(ev) = parse_line(line) else { return };
+                if ev.model.is_some() {
+                    *model = ev.model;
+                    return;
+                }
                 if let Some(totals) = ev.totals {
-                    points.push((ev.ts, totals));
+                    points.push((ev.ts, totals, model.clone()));
                 }
                 if let Some(sample) = ev.rate
                     && rate.as_ref().is_none_or(|r| sample.at >= r.at)
@@ -113,7 +122,7 @@ impl CodexLogScanner {
                 log::debug!("codex log {} okunamadı: {e}", f.path.display());
             }
             // Ufuktan önceki noktaları tek bir taban değere indir.
-            let split = points.partition_point(|(ts, _)| *ts < horizon);
+            let split = points.partition_point(|(ts, _, _)| *ts < horizon);
             if split > 0 {
                 *baseline = Some(points[split - 1].1);
                 points.drain(..split);
@@ -126,10 +135,13 @@ impl CodexLogScanner {
         };
         let mut latest_rate: Option<&RateSample> = None;
         let day_ago = hours_start(now);
+        let burn_since = now - Duration::minutes(BURN_MINUTES as i64);
+        let (mut cost_today, mut cost_burn) = (CostSum::default(), CostSum::default());
+        let mut burn_tokens = 0u64;
         for cache in self.files.values() {
-            if let Some((ts, last)) = cache.points.last() {
+            if let Some((ts, last, _)) = cache.points.last() {
                 // bugünün tabanı: gece yarısından önceki son nokta
-                let before_today = cache.points.partition_point(|(t, _)| *t < today_start);
+                let before_today = cache.points.partition_point(|(t, _, _)| *t < today_start);
                 let base = match before_today {
                     0 => cache.baseline.unwrap_or_default(),
                     n => cache.points[n - 1].1,
@@ -137,9 +149,18 @@ impl CodexLogScanner {
                 usage.today.add(&last.saturating_sub(&base));
                 usage.last_activity = usage.last_activity.max(Some(*ts));
                 let mut prev = cache.baseline.unwrap_or_default();
-                for (t, p) in &cache.points {
+                for (t, p, model) in &cache.points {
+                    let delta = p.saturating_sub(&prev);
+                    let model = model.as_deref().unwrap_or("");
                     if let Some(i) = hour_index(now, *t) {
-                        usage.hourly[i] += p.saturating_sub(&prev).total;
+                        usage.hourly[i] += delta.total;
+                    }
+                    if *t >= today_start {
+                        cost_today.add(model, &delta);
+                    }
+                    if *t >= burn_since {
+                        burn_tokens += delta.total;
+                        cost_burn.add(model, &delta);
                     }
                     prev = *p;
                 }
@@ -153,27 +174,39 @@ impl CodexLogScanner {
                 latest_rate = Some(r);
             }
         }
+        usage.cost_today = cost_today.usd();
+        usage.unpriced_today = cost_today.unpriced_tokens;
+        usage.burn = burn_rate(burn_tokens, &cost_burn);
         (Some(usage), latest_rate.cloned())
     }
 }
 
-/// Günlük toplam token: oturum başına kümülatif sayaç farkları, farkın
-/// oluştuğu yerel güne yazılır.
+/// Günlük toplam token ve maliyet: oturum başına kümülatif sayaç farkları,
+/// farkın oluştuğu yerel güne yazılır.
 pub fn daily_tokens(
     root: &Path,
     since: DateTime<Utc>,
     day: impl Fn(DateTime<Utc>) -> chrono::NaiveDate,
-) -> HashMap<chrono::NaiveDate, u64> {
-    let mut out: HashMap<chrono::NaiveDate, u64> = HashMap::new();
+) -> HashMap<chrono::NaiveDate, DayTotal> {
+    let mut out: HashMap<chrono::NaiveDate, DayTotal> = HashMap::new();
     for f in find_jsonl(root, Some(since.into()), 6) {
         let mut tail = TailState::default();
         let mut prev: Option<TokenTotals> = None;
+        let mut model: Option<String> = None;
         let _ = tail_lines(&f.path, &mut tail, |line| {
-            let Some(Event { ts, totals: Some(t), .. }) = parse_line(line) else { return };
+            let Some(ev) = parse_line(line) else { return };
+            if ev.model.is_some() {
+                model = ev.model;
+                return;
+            }
+            let (ts, Some(t)) = (ev.ts, ev.totals) else { return };
             if let Some(p) = prev
                 && ts >= since
             {
-                *out.entry(day(ts)).or_default() += t.saturating_sub(&p).total;
+                let delta = t.saturating_sub(&p);
+                let d = out.entry(day(ts)).or_default();
+                d.tokens += delta.total;
+                d.cost.add(model.as_deref().unwrap_or(""), &delta);
             }
             prev = Some(t);
         });
@@ -190,9 +223,24 @@ struct Event {
     ts: DateTime<Utc>,
     totals: Option<TokenTotals>,
     rate: Option<RateSample>,
+    /// `turn_context` satırı: bundan sonraki sayaç farklarının modeli.
+    model: Option<String>,
 }
 
 fn parse_line(line: &str) -> Option<Event> {
+    if line.contains("\"turn_context\"") {
+        let v: Value = serde_json::from_str(line).ok()?;
+        if v.get("type")?.as_str()? != "turn_context" {
+            return None;
+        }
+        let model = v.get("payload")?.get("model").and_then(jsonx::str_of)?.to_string();
+        return Some(Event {
+            ts: jsonx::time_of(v.get("timestamp")?).unwrap_or_default(),
+            totals: None,
+            rate: None,
+            model: Some(model),
+        });
+    }
     if !line.contains("\"token_count\"") {
         return None;
     }
@@ -207,7 +255,12 @@ fn parse_line(line: &str) -> Option<Event> {
         .and_then(|i| i.get("total_token_usage"))
         .and_then(parse_totals);
     let rate = payload.get("rate_limits").and_then(|rl| parse_rate(rl, ts));
-    Some(Event { ts, totals, rate })
+    Some(Event {
+        ts,
+        totals,
+        rate,
+        model: None,
+    })
 }
 
 fn parse_totals(u: &Value) -> Option<TokenTotals> {
@@ -281,6 +334,11 @@ mod tests {
         .unwrap();
         // dün: kümülatif 1000 girdi (800 önbellek), 100 çıktı
         writeln!(f, "{}", tc("2026-11-05T23:00:00Z", 1000, 800, 100, "null")).unwrap();
+        writeln!(
+            f,
+            r#"{{"timestamp":"2026-11-06T08:59:00Z","type":"turn_context","payload":{{"cwd":"/x","model":"gpt-5-codex"}}}}"#
+        )
+        .unwrap();
         // bugün: kümülatif 1500/1100/160 → fark: girdi 200, önbellek 300, çıktı 60
         writeln!(
             f,
@@ -312,6 +370,12 @@ mod tests {
         assert_eq!(usage.hourly[12], 1100);
         assert_eq!(usage.hourly[22], 560);
         assert_eq!(usage.sessions, 1);
+        // gpt-5-codex: 200 × $1,25 + 300 × $0,125 + 60 × $10 (milyon başına)
+        let want = (200.0 * 1.25 + 300.0 * 0.125 + 60.0 * 10.0) / 1e6;
+        assert!((usage.cost_today.unwrap() - want).abs() < 1e-12);
+        assert_eq!(usage.unpriced_today, 0);
+        let daily = daily_tokens(dir.path(), today, |t| t.date_naive());
+        assert_eq!(daily[&today.date_naive()].tokens, 560);
         let rate = rate.unwrap();
         assert_eq!(rate.plan.as_deref(), Some("plus"));
         assert_eq!(rate.windows.len(), 1);

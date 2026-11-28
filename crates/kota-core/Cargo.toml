@@ -19,6 +19,9 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt", "macros", "time", "fs", "sync"] }
 toml = "1.2.1"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
 [dev-dependencies]
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

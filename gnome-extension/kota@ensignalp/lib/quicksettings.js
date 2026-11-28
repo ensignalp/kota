@@ -16,7 +16,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {QuickMenuToggle, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 import {renderSummary, shortSummary, topProvider} from './summary.js';
-import {VERTICAL, hasIcon, providerGicon} from './widgets.js';
+import {VERTICAL, hasIcon, phGicon, providerGicon} from './widgets.js';
 
 function kotaGicon(extPath) {
     return Gio.icon_new_for_string(`${extPath}/icons/kota-symbolic.svg`);
@@ -40,9 +40,9 @@ class KotaToggle extends QuickMenuToggle {
         this.menu.setHeader(kotaGicon(ctx.extPath), providerId ?? 'Kota', '');
         this._box = summaryItem(this.menu);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._refreshItem = this.menu.addAction('', () => ctx.actions.refresh(), 'view-refresh-symbolic');
-        this._openItem = this.menu.addAction('', () => ctx.actions.openPopup(), 'view-reveal-symbolic');
-        this._settingsItem = this.menu.addAction('', () => ctx.actions.openSettings(), 'emblem-system-symbolic');
+        this._refreshItem = this.menu.addAction('', () => ctx.actions.refresh(), phGicon('arrow-clockwise'));
+        this._openItem = this.menu.addAction('', () => ctx.actions.openPopup(), phGicon('arrow-square-out'));
+        this._settingsItem = this.menu.addAction('', () => ctx.actions.openSettings(), phGicon('gear'));
         this.connect('clicked', () => {
             if (this._providerId)
                 this.menu.open();

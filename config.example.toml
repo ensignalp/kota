@@ -7,6 +7,14 @@ interval_seconds = 120
 # Düzenli sorguyu duraklat (menüdeki ⏸ düğmesi bunu değiştirir).
 paused = false
 
+# Claude / OpenAI / GitHub durum sayfalarını 5 dakikada bir oku (kesinti uyarısı).
+# İstek kimlik bilgisi taşımaz.
+service_status = true
+
+# Maliyet tahminlerinin para birimi (USD, EUR, TRY, SAR, AED, KWD, IQD, JOD, …).
+# USD dışındakiler günlük kurla çevrilir (open.er-api.com).
+currency = "USD"
+
 [thresholds]
 # Bu yüzdelerde renk değişir ve (açıksa) bildirim gönderilir.
 warning = 80.0
@@ -36,3 +44,13 @@ local_logs = true
 # [providers.openai]       # yönetici (admin) anahtarı; bu ayki harcama
 # enabled = true
 # budget = 50.0            # aylık bütçe → yüzde olarak gösterilir
+
+# Maliyet tahmini: yerel loglardaki token'lar API liste fiyatıyla çarpılır
+# (abonelikte bu tutarı ödemezsiniz; "API ile ne öderdin" tahminidir).
+# Fiyatı bilinmeyen modeller maliyete katılmaz; buradan eklenebilir
+# (milyon token başına USD; anahtar model adı önekidir):
+# [pricing."gpt-6"]
+# input = 2.0
+# output = 8.0
+# cache_read = 0.2        # isteğe bağlı (varsayılan girdinin 0,1 katı)
+# cache_write = 2.5       # isteğe bağlı (varsayılan girdinin 1,25 katı)

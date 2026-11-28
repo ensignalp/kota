@@ -202,6 +202,8 @@ struct SettingsPatch {
     paused: Option<bool>,
     claude_refresh_tokens: Option<bool>,
     local_logs: Option<bool>,
+    service_status: Option<bool>,
+    currency: Option<String>,
 }
 
 pub struct KotaService {
@@ -242,7 +244,7 @@ impl KotaService {
                 .iter()
                 .map(|p| (p.to_string(), json!(accounts::current_email(p))))
                 .collect();
-            json!({"profiles": accounts::list(), "current": current}).to_string()
+            json!({"profiles": accounts::list(), "current": current, "providers": accounts::PROVIDERS}).to_string()
         })
         .await
         .unwrap_or_else(|_| "{}".into())
@@ -277,6 +279,8 @@ impl KotaService {
             .await
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?
             .map_err(zbus::fdo::Error::Failed)?;
+        // API anahtarı değişmiş olabilir: anahtarlık önbelleğini boşalt.
+        self.shared.keys.invalidate();
         let id = accounts::PROVIDERS.iter().find(|x| **x == provider).copied();
         let json = self.shared.update_config(id, |_| {}).await?;
         emit(&emitter, &json).await;
@@ -364,6 +368,9 @@ impl KotaService {
             "critical": c.thresholds.critical, "paused": c.paused,
             "claude_refresh_tokens": c.claude.refresh_tokens,
             "local_logs": c.claude.local_logs && c.codex.local_logs,
+            "service_status": c.service_status,
+            "currency": c.currency,
+            "currencies": kota_core::fx::CURRENCIES.iter().map(|(code, _, _)| code).collect::<Vec<_>>(),
             "config_path": kota_core::paths::config_file(),
         })
         .to_string()
@@ -376,7 +383,9 @@ impl KotaService {
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         let p: SettingsPatch = serde_json::from_str(patch).map_err(|e| zbus::fdo::Error::InvalidArgs(e.to_string()))?;
-        let needs_refresh = p.warning.is_some() || p.critical.is_some() || p.local_logs.is_some();
+        let needs_refresh =
+            p.warning.is_some() || p.critical.is_some() || p.local_logs.is_some() || p.service_status.is_some()
+                || p.currency.is_some();
         let json = self
             .shared
             .update_config(needs_refresh.then_some("*"), |c| {
@@ -398,6 +407,15 @@ impl KotaService {
                 if let Some(v) = p.local_logs {
                     c.claude.local_logs = v;
                     c.codex.local_logs = v;
+                }
+                if let Some(v) = p.service_status {
+                    c.service_status = v;
+                }
+                if let Some(v) = &p.currency {
+                    let code = v.trim().to_uppercase();
+                    if kota_core::fx::CURRENCIES.iter().any(|(c, _, _)| *c == code) {
+                        c.currency = code;
+                    }
                 }
             })
             .await?;

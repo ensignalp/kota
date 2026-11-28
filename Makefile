@@ -13,7 +13,7 @@ EXT_SRC := gnome-extension/$(UUID)
 EXT_DIR ?= $(DATADIR)/gnome-shell/extensions/$(UUID)
 CARGO ?= cargo
 
-.PHONY: all build test install install-service install-extension uninstall pack tarball rpm clean
+.PHONY: all build test install install-service install-tray install-extension uninstall pack tarball rpm clean
 
 all: build
 
@@ -37,6 +37,11 @@ install-service: build
 	  systemctl --user daemon-reload; systemctl --user enable kota.service; systemctl --user restart kota.service; \
 	else echo "systemd yok: servis ilk kullanımda D-Bus tarafından başlatılacak."; fi
 
+# KDE / XFCE / Cinnamon / MATE: oturum açılışında tepsi simgesi.
+install-tray: install-service
+	install -d $(HOME)/.config/autostart
+	sed 's|@BINDIR@|$(BINDIR)|g' packaging/autostart/kota-tray.desktop > $(HOME)/.config/autostart/kota-tray.desktop
+
 install-extension:
 	-gnome-extensions disable kota@mustazafi 2>/dev/null  # 0.5.0 öncesi kimlik
 	rm -rf $(DATADIR)/gnome-shell/extensions/kota@mustazafi
@@ -51,6 +56,7 @@ uninstall:
 	-systemctl --user disable --now kota.service 2>/dev/null
 	rm -f $(SYSTEMD_USER_DIR)/kota.service $(DBUS_SERVICES_DIR)/io.github.ensignalp.Kota.service $(BINDIR)/kota
 	rm -rf $(EXT_DIR)
+	rm -f $(HOME)/.config/autostart/kota-tray.desktop
 	-systemctl --user daemon-reload 2>/dev/null
 
 pack:

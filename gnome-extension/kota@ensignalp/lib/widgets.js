@@ -8,16 +8,17 @@ import St from 'gi://St';
 
 /** Logosu olan sağlayıcılar (icons/providers/<id>.svg ve <id>-symbolic.svg). */
 const ICONS = new Set(['claude', 'codex', 'gemini', 'copilot', 'deepseek', 'openrouter', 'moonshot', 'zai',
-    'siliconflow', 'openai', 'anthropic']);
+    'siliconflow', 'openai', 'anthropic', 'antigravity']);
 
 /** Ajan türü → logo. */
-const AGENT_ICON = {claude: 'claude', codex: 'codex', gemini: 'gemini', copilot: 'copilot', kimi: 'moonshot'};
+const AGENT_ICON = {claude: 'claude', codex: 'codex', gemini: 'gemini', copilot: 'copilot', kimi: 'moonshot',
+    agy: 'antigravity', antigravity: 'antigravity'};
 
 /** Halkalar için marka renkleri (koyu zeminde okunur tonlar). */
 export const BRAND = {
     claude: '#d97757', codex: '#5b9cff', gemini: '#7b8cff', copilot: '#b18cff', deepseek: '#5b7bff',
     openrouter: '#8f9bff', moonshot: '#e6e6e6', zai: '#4d8dff', siliconflow: '#8a63ff', openai: '#19c37d',
-    anthropic: '#d4a27f',
+    anthropic: '#d4a27f', antigravity: '#4f8cff',
 };
 
 const SEVERITY = {warning: '#f5a623', critical: '#ff5a4f', stale: '#7d8590'};
@@ -33,6 +34,22 @@ export function agentIconId(kind) {
 }
 
 const gicons = new Map();
+
+/** Phosphor simgeleri (MIT, icons/phosphor/): `ph-<ad>-symbolic.svg`, tema rengine boyanır. */
+const PH_DIR = GLib.build_filenamev([
+    GLib.path_get_dirname(GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0])), 'icons', 'phosphor']);
+
+export function phGicon(name) {
+    const key = `ph:${name}`;
+    if (!gicons.has(key))
+        gicons.set(key, Gio.icon_new_for_string(GLib.build_filenamev([PH_DIR, `ph-${name}-symbolic.svg`])));
+    return gicons.get(key);
+}
+
+/** Phosphor simgesi (ör. `gear`, `arrow-clockwise`, `folder-open`). */
+export function phIcon(name, size = 14, styleClass = '') {
+    return new St.Icon({gicon: phGicon(name), icon_size: size, style_class: styleClass});
+}
 
 /** Eklenti kapatılırken çağrılır: önbellekte nesne kalmasın. */
 export function clearIconCache() {
@@ -189,51 +206,17 @@ export function miniBars(values, {height = 22, barWidth = 3, gap = 2, accent = '
     return box;
 }
 
-/**
- * 24 saatlik çubuk grafik. Üzerine gelinen çubuğun değeri `onHover(i|null)` ile bildirilir.
- * Son `highlight` saat vurgu renginde.
- */
-export function barChart(values, {height = 96, accent = '#f5a623', highlight = 3, onHover = null} = {}) {
-    const box = new St.BoxLayout({style_class: 'kota-chart', x_expand: true, height});
-    const max = Math.max(1, ...values);
-    values.forEach((v, i) => {
-        const recent = i >= values.length - highlight;
-        const hpx = v > 0 ? Math.max(4, Math.round((v / max) * (height - 4))) : 3;
-        // Dikey kutu: üstte esnek boşluk, altta çubuk → çubuklar tabana oturur.
-        const col = new St.BoxLayout({
-            orientation: VERTICAL,
-            x_expand: true,
-            y_expand: true,
-            reactive: true,
-            track_hover: true,
-            style_class: 'kota-chart-col',
-        });
-        col.add_child(new St.Widget({y_expand: true}));
-        const bar = new St.Widget({
-            height: hpx,
-            x_expand: true,
-            style_class: 'kota-chart-bar',
-            style: `background-color: ${recent && v > 0 ? accent : v > 0 ? inkCss(0.32) : inkCss(0.08)};`,
-        });
-        col.add_child(bar);
-        if (onHover)
-            col.connect('notify::hover', () => onHover(col.hover ? i : null));
-        box.add_child(col);
-    });
-    return box;
-}
-
 export function label(text, styleClass = '', props = {}) {
     return new St.Label({text: String(text ?? ''), style_class: styleClass, y_align: Clutter.ActorAlign.CENTER, ...props});
 }
 
-/** Simgeli yuvarlak düğme. */
+/** Simgeli yuvarlak düğme (`iconName`: Phosphor simge adı). */
 export function iconButton(iconName, accessibleName, onClick, styleClass = 'kota-icon-btn') {
     const b = new St.Button({
         style_class: styleClass,
         can_focus: true,
         accessible_name: accessibleName,
-        child: new St.Icon({icon_name: iconName, icon_size: 14}),
+        child: phIcon(iconName, 14),
         y_align: Clutter.ActorAlign.CENTER,
     });
     b.connect('clicked', onClick);
@@ -252,4 +235,276 @@ export function card(title, rightText = '') {
     const body = new St.BoxLayout({orientation: VERTICAL, x_expand: true, style_class: 'kota-card-body'});
     c.add_child(body);
     return {card: c, body, right, head, title: titleLabel};
+}
+
+/**
+ * Panel için iki çubuklu gösterge (üstte kısa pencere, altta uzun pencere).
+ * `bars`: [{fraction, color}] — `fraction` null ise yalnız iz çizilir.
+ */
+export function meter(bars, {size = 16} = {}) {
+    const area = new St.DrawingArea({width: size, height: size, y_align: Clutter.ActorAlign.CENTER,
+        style_class: 'kota-meter'});
+    area.connect('repaint', a => {
+        const cr = a.get_context();
+        const [w, h] = a.get_surface_size();
+        const k = w / size;
+        const barH = 4.2 * k;
+        const gap = 2.6 * k;
+        const total = barH * bars.length + gap * Math.max(0, bars.length - 1);
+        const top = (h - total) / 2;
+        const pad = 1 * k;
+        const width = w - 2 * pad;
+        const rounded = (x0, y0, ww, hh) => {
+            const rr = Math.min(hh, ww) / 2;
+            cr.newSubPath();
+            cr.arc(x0 + ww - rr, y0 + rr, rr, -Math.PI / 2, Math.PI / 2);
+            cr.arc(x0 + rr, y0 + rr, rr, Math.PI / 2, Math.PI * 1.5);
+            cr.closePath();
+        };
+        bars.forEach((bar, i) => {
+            const y0 = top + i * (barH + gap);
+            rounded(pad, y0, width, barH);
+            cr.setSourceRGBA(...ink(bar.fraction === null ? 0.22 : 0.3));
+            cr.fill();
+            if (bar.fraction !== null && bar.fraction > 0) {
+                const fw = Math.max(barH, width * Math.min(1, bar.fraction));
+                rounded(pad, y0, fw, barH);
+                cr.setSourceRGBA(...hexToRgba(bar.color));
+                cr.fill();
+            }
+        });
+        cr.$dispose();
+    });
+    return area;
+}
+
+/**
+ * Spline + alan grafiği (etkinlik kartı).
+ *
+ * Birinci seri (varsayılan) degrade dolgulu alan ve eşit aralıklı noktalarla,
+ * `axis: 'right'` seriler kendi ölçeğinde dolgusuz yumuşak çizgi (spline)
+ * olarak çizilir. Silik yatay kılavuzlar ve iki yanda ölçek etiketleri;
+ * çizgilerin altında hafif bir parıltı; üzerine gelince dikey çizgi.
+ *
+ * @param {Array<{values: number[], color: string, fill?: boolean, axis?: 'left'|'right'}>} series
+ * @param {object} o
+ * @param {number} [o.height] etiketler dahil yükseklik
+ * @param {(i: number|null) => void} [o.onHover] üzerine gelinen nokta (null: ayrıldı)
+ * @param {(i: number) => string} [o.label] işaretli noktanın alt etiketi
+ * @param {number} [o.markers] işaret sayısı
+ * @param {(v: number) => string} [o.formatLeft] sol ölçek etiketi
+ * @param {(v: number) => string} [o.formatRight] sağ ölçek etiketi
+ */
+export function lineChart(series, {height = 140, onHover = null, label = null, markers = 7,
+    formatLeft = null, formatRight = null} = {}) {
+    const n = Math.max(0, ...series.map(s => s.values.length));
+    const area = new St.DrawingArea({x_expand: true, height, reactive: true, track_hover: true,
+        style_class: 'kota-linechart'});
+    let hover = null;
+    const axisOf = s => s.axis ?? 'left';
+    const maxOf = axis => Math.max(1e-9, ...series.filter(s => axisOf(s) === axis).flatMap(s => s.values));
+    const hasRight = series.some(s => axisOf(s) === 'right');
+    const m = Math.min(markers, n);
+    const marks = m <= 1 ? [n - 1] : [...new Set(Array.from({length: m}, (_, j) => Math.round((j * (n - 1)) / (m - 1))))];
+
+    const index = x => {
+        const [w] = area.get_size();
+        if (n <= 1 || w <= 0)
+            return 0;
+        return Math.max(0, Math.min(n - 1, Math.round((x / w) * (n - 1))));
+    };
+    area.connect('motion-event', (a, ev) => {
+        const [sx, sy] = ev.get_coords();
+        const [ok, lx] = a.transform_stage_point(sx, sy);
+        if (!ok)
+            return Clutter.EVENT_PROPAGATE;
+        const i = index(lx);
+        if (i !== hover) {
+            hover = i;
+            a.queue_repaint();
+            onHover?.(i);
+        }
+        return Clutter.EVENT_PROPAGATE;
+    });
+    area.connect('notify::hover', a => {
+        if (!a.hover && hover !== null) {
+            hover = null;
+            a.queue_repaint();
+            onHover?.(null);
+        }
+    });
+
+    area.connect('repaint', a => {
+        const cr = a.get_context();
+        const [w, h] = a.get_surface_size();
+        const k = h / height;
+        const labelsH = label ? 20 * k : 4 * k;
+        const top = 8 * k;
+        const ph = h - top - labelsH;
+        // Ölçek etiketleri çizim alanının dışındaki kenar boşluklarında durur.
+        cr.selectFontFace('Sans', Cairo.FontSlant.NORMAL, Cairo.FontWeight.BOLD);
+        cr.setFontSize(9 * k);
+        const leftText = q => formatLeft?.(maxOf('left') * q) ?? '';
+        const rightText = q => (formatRight && hasRight ? formatRight(maxOf('right') * q) : '');
+        const widest = f => Math.max(0, ...[1, 2 / 3, 1 / 3].map(q => cr.textExtents(f(q)).width));
+        const padL = formatLeft ? widest(leftText) + 8 * k : 5 * k;
+        const padR = formatRight && hasRight ? widest(rightText) + 8 * k : 5 * k;
+        const x = i => (n <= 1 ? (padL + w - padR) / 2 : padL + (i / (n - 1)) * (w - padL - padR));
+        const yOf = axis => {
+            const mx = maxOf(axis);
+            return v => top + ph - (Math.max(0, v) / mx) * ph;
+        };
+        // Silik kılavuzlar (üst, 2/3, 1/3, taban); etiketler kılavuzla aynı hizada, kenarda.
+        for (const q of [1, 2 / 3, 1 / 3, 0]) {
+            const gy = Math.round(top + ph * (1 - q)) + 0.5;
+            cr.setLineWidth(1 * k);
+            cr.setSourceRGBA(...ink(q === 0 ? 0.14 : 0.06));
+            cr.moveTo(padL, gy);
+            cr.lineTo(w - padR, gy);
+            cr.stroke();
+            if (q === 0)
+                continue;
+            cr.setSourceRGBA(...ink(0.45));
+            const lt = leftText(q);
+            if (lt) {
+                const ext = cr.textExtents(lt);
+                cr.moveTo(padL - ext.width - 5 * k, gy + ext.height / 2);
+                cr.showText(lt);
+            }
+            const rt = rightText(q);
+            if (rt) {
+                const ext = cr.textExtents(rt);
+                cr.moveTo(w - padR + 5 * k, gy + ext.height / 2);
+                cr.showText(rt);
+            }
+        }
+        // Monoton kübik eğri (Fritsch–Carlson): tepe aşımı yok, sıfırın altına inmez.
+        const path = pts => {
+            const c = pts.length;
+            cr.moveTo(pts[0][0], pts[0][1]);
+            if (c === 1)
+                return;
+            const d = [], t = [];
+            for (let i = 0; i < c - 1; i++)
+                d.push((pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0] || 1));
+            t.push(d[0]);
+            for (let i = 1; i < c - 1; i++)
+                t.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+            t.push(d[c - 2]);
+            for (let i = 0; i < c - 1; i++) {
+                if (d[i] === 0) {
+                    t[i] = 0;
+                    t[i + 1] = 0;
+                    continue;
+                }
+                const a2 = t[i] / d[i], b2 = t[i + 1] / d[i];
+                const s2 = a2 * a2 + b2 * b2;
+                if (s2 > 9) {
+                    const tau = 3 / Math.sqrt(s2);
+                    t[i] = tau * a2 * d[i];
+                    t[i + 1] = tau * b2 * d[i];
+                }
+            }
+            for (let i = 0; i < c - 1; i++) {
+                const dx = (pts[i + 1][0] - pts[i][0]) / 3;
+                cr.curveTo(pts[i][0] + dx, pts[i][1] + t[i] * dx, pts[i + 1][0] - dx,
+                    pts[i + 1][1] - t[i + 1] * dx, pts[i + 1][0], pts[i + 1][1]);
+            }
+        };
+        series.forEach((s, si) => {
+            const y = yOf(axisOf(s));
+            const pts = s.values.map((v, i) => [x(i), y(v)]);
+            if (!pts.length)
+                return;
+            const [r, g, b] = hexToRgba(s.color);
+            const isArea = s.fill ?? axisOf(s) === 'left';
+            if (isArea) {
+                path(pts);
+                cr.lineTo(pts[pts.length - 1][0], top + ph);
+                cr.lineTo(pts[0][0], top + ph);
+                cr.closePath();
+                const grad = new Cairo.LinearGradient(0, top, 0, top + ph);
+                grad.addColorStopRGBA(0, r, g, b, isLight() ? 0.32 : 0.45);
+                grad.addColorStopRGBA(0.6, r, g, b, isLight() ? 0.10 : 0.14);
+                grad.addColorStopRGBA(1, r, g, b, 0);
+                cr.setSource(grad);
+                cr.fill();
+            }
+            cr.setLineJoin(Cairo.LineJoin.ROUND);
+            cr.setLineCap(Cairo.LineCap.ROUND);
+            // Parıltı: geniş ve saydam bir alt çizgi
+            path(pts);
+            cr.setLineWidth(6 * k);
+            cr.setSourceRGBA(r, g, b, 0.14);
+            cr.stroke();
+            path(pts);
+            cr.setLineWidth((isArea ? 2 : 2.2) * k);
+            cr.setSourceRGBA(r, g, b, 1);
+            cr.stroke();
+            const dots = si === 0 ? marks : [pts.length - 1];
+            for (const i of dots) {
+                const [px, py] = pts[i];
+                cr.arc(px, py, 3.6 * k, 0, 2 * Math.PI);
+                cr.setSourceRGBA(...(isLight() ? [1, 1, 1] : [0.06, 0.07, 0.09]), 1);
+                cr.fillPreserve();
+                cr.setLineWidth(2 * k);
+                cr.setSourceRGBA(r, g, b, 1);
+                cr.stroke();
+            }
+        });
+        // Noktaların altındaki etiketler (ilki hariç; kenarlarda taşmaz).
+        if (label) {
+            cr.setFontSize(9.5 * k);
+            cr.setSourceRGBA(...ink(0.55));
+            for (const i of marks.slice(1)) {
+                const text = label(i);
+                if (!text)
+                    continue;
+                const ext = cr.textExtents(text);
+                const tx = Math.max(0, Math.min(w - ext.width - 1 * k, x(i) - ext.width / 2));
+                cr.moveTo(tx, h - 5 * k);
+                cr.showText(text);
+            }
+        }
+        if (hover !== null) {
+            const hx = x(hover);
+            cr.setLineWidth(1 * k);
+            cr.setSourceRGBA(...ink(0.35));
+            cr.setDash([3 * k, 3 * k], 0);
+            cr.moveTo(hx, top);
+            cr.lineTo(hx, top + ph);
+            cr.stroke();
+            cr.setDash([], 0);
+            for (const s of series) {
+                const v = s.values[hover];
+                if (v === undefined)
+                    continue;
+                const [r, g, b] = hexToRgba(s.color);
+                cr.arc(hx, yOf(axisOf(s))(v), 4.8 * k, 0, 2 * Math.PI);
+                cr.setSourceRGBA(r, g, b, 1);
+                cr.fillPreserve();
+                cr.setLineWidth(2 * k);
+                cr.setSourceRGBA(...(isLight() ? [1, 1, 1] : [0.06, 0.07, 0.09]), 1);
+                cr.stroke();
+            }
+        }
+        cr.$dispose();
+    });
+    return area;
+}
+
+/** Grafik açıklaması: `[{color, text, line?}]` (line: spline için çizgi, yoksa alan için kare). */
+export function chartLegend(items) {
+    const box = new St.BoxLayout({style_class: 'kota-legend', x_expand: true});
+    for (const it of items) {
+        const row = new St.BoxLayout({style_class: 'kota-legend-item'});
+        row.add_child(new St.Widget({
+            style_class: it.line ? 'kota-legend-line' : 'kota-legend-area',
+            style: `background-color: ${it.color};`,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        row.add_child(new St.Label({text: it.text, style_class: 'kota-legend-text', y_align: Clutter.ActorAlign.CENTER}));
+        box.add_child(row);
+    }
+    return box;
 }

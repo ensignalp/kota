@@ -3,6 +3,7 @@
 //! içine bir satır eklemek. API anahtarlı sağlayıcılar için `keyed/` altına
 //! tek bir dosya yeter.
 
+pub mod antigravity;
 pub mod claude;
 pub mod codex;
 mod common;
@@ -52,6 +53,11 @@ pub trait Provider: Send + Sync {
 /// (libsecret) kullanır; çekirdek bundan habersizdir.
 pub trait KeyStore: Send + Sync {
     fn get(&self, provider: &str) -> Option<Secret>;
+    /// Başka bir uygulamanın anahtarlık girdisi (`service`, `username`); ör.
+    /// Antigravity CLI'ın giriş kaydı. Varsayılan: yok.
+    fn external(&self, _service: &str, _username: &str) -> Option<Secret> {
+        None
+    }
 }
 
 /// `KOTA_<ID>_KEY` ortam değişkenleri (ör. `KOTA_DEEPSEEK_KEY`).
@@ -145,6 +151,15 @@ pub fn catalog() -> Vec<CatalogEntry> {
             Some(gemini::LOGIN_COMMAND),
         ),
         e(
+            "antigravity",
+            "Antigravity",
+            CliLogin,
+            "plan_limits",
+            None,
+            false,
+            Some(antigravity::LOGIN_COMMAND),
+        ),
+        e(
             "copilot",
             "GitHub Copilot",
             GithubToken,
@@ -223,13 +238,18 @@ pub fn catalog() -> Vec<CatalogEntry> {
 pub fn build(config: &Config, keys: Arc<dyn KeyStore>) -> Vec<Arc<dyn Provider>> {
     let mut v: Vec<Arc<dyn Provider>> = Vec::new();
     for entry in catalog() {
-        if !config.is_enabled(entry.id) {
+        // Antigravity: açıkça kapatılmadıysa `agy` kuruluysa kendiliğinden bağlanır
+        // (birim testlerinde makineye bağlı olmasın diye algılama yapılmaz).
+        let auto = entry.id == "antigravity"
+            && auto_enabled(config, entry.id, !cfg!(test) && antigravity::agy_binary().is_some());
+        if !config.is_enabled(entry.id) && !auto {
             continue;
         }
         let p: Arc<dyn Provider> = match entry.id {
             "claude" => Arc::new(claude::ClaudeProvider::from_config(&config.claude)),
             "codex" => Arc::new(codex::CodexProvider::from_config(&config.codex)),
             "gemini" => Arc::new(gemini::GeminiProvider::from_default()),
+            "antigravity" => Arc::new(antigravity::AntigravityProvider::new(keys.clone())),
             "copilot" => Arc::new(copilot::CopilotProvider::from_default(keys.clone())),
             id => match keyed::KeyedProvider::new(id, keys.clone(), config.budget(id)) {
                 Some(k) => Arc::new(k),
@@ -241,6 +261,11 @@ pub fn build(config: &Config, keys: Arc<dyn KeyStore>) -> Vec<Arc<dyn Provider>>
     v
 }
 
+/// Ayarda açıkça yazılmamış ve uygulaması kurulu sağlayıcı kendiliğinden açılır.
+pub fn auto_enabled(config: &Config, id: &str, installed: bool) -> bool {
+    installed && !config.providers.contains_key(id)
+}
+
 /// Bilinen sağlayıcıların giriş komutu (terminalde çalıştırılır).
 pub fn login_command(id: &str) -> Option<&'static [&'static str]> {
     catalog().into_iter().find(|e| e.id == id).and_then(|e| e.login_command)
@@ -249,6 +274,15 @@ pub fn login_command(id: &str) -> Option<&'static [&'static str]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravity_auto_enable_rule() {
+        let mut c = Config::default();
+        assert!(auto_enabled(&c, "antigravity", true));
+        assert!(!auto_enabled(&c, "antigravity", false));
+        c.set_enabled("antigravity", false);
+        assert!(!auto_enabled(&c, "antigravity", true), "explicitly disabled stays off");
+    }
 
     #[test]
     fn catalog_ids_unique_and_buildable() {

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ProviderReport, Status, UsageWindow};
+use crate::model::{ProviderReport, Status, Trend, UsageWindow};
 
 const KEEP: Duration = Duration::hours(6);
 const LOOKBACK: Duration = Duration::minutes(90);
@@ -16,6 +16,23 @@ const MIN_SPAN: Duration = Duration::minutes(10);
 const MIN_DELTA: f64 = 1.0;
 const SAME_PERIOD: Duration = Duration::minutes(30);
 const MAX_PER_KEY: usize = 400;
+/// Yüzde geçmişi: dilim uzunluğu ve saklama süresi.
+pub const TREND_STEP_SECS: i64 = 3 * 3600;
+pub const TREND_DAYS: i64 = 30;
+const TREND_POINTS: usize = (TREND_DAYS * 86_400 / TREND_STEP_SECS) as usize;
+
+/// Bir dilimde görülen en yüksek yüzde.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct TrendPoint {
+    pub at: DateTime<Utc>,
+    pub pct: f64,
+}
+
+/// `t`nin içinde bulunduğu dilimin başı (UTC'ye göre hizalı).
+fn trend_bucket(t: DateTime<Utc>) -> DateTime<Utc> {
+    let secs = t.timestamp().div_euclid(TREND_STEP_SECS) * TREND_STEP_SECS;
+    DateTime::from_timestamp(secs, 0).unwrap_or(t)
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Sample {
@@ -28,6 +45,9 @@ pub struct Sample {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct History {
     samples: HashMap<String, Vec<Sample>>,
+    /// Uzun dönem yüzde geçmişi (anahtar: `sağlayıcı|pencere`).
+    #[serde(default)]
+    trend: HashMap<String, Vec<TrendPoint>>,
 }
 
 fn key(provider: &str, window: &str) -> String {
@@ -57,6 +77,15 @@ impl History {
                 });
                 if v.len() > MAX_PER_KEY {
                     v.drain(..v.len() - MAX_PER_KEY);
+                }
+                let bucket = trend_bucket(now);
+                let tv = self.trend.entry(k.clone()).or_default();
+                match tv.last_mut() {
+                    Some(last) if last.at == bucket => last.pct = last.pct.max(w.used_percent),
+                    _ => tv.push(TrendPoint {
+                        at: bucket,
+                        pct: w.used_percent,
+                    }),
                 }
             }
             w.exhausts_at = if w.estimated { None } else { self.forecast(&k, w, now) };
@@ -91,6 +120,43 @@ impl History {
             v.retain(|s| s.at >= now - KEEP);
         }
         self.samples.retain(|_, v| !v.is_empty());
+        let oldest = trend_bucket(now) - Duration::seconds(TREND_STEP_SECS * (TREND_POINTS as i64 - 1));
+        for v in self.trend.values_mut() {
+            v.retain(|p| p.at >= oldest);
+        }
+        self.trend.retain(|_, v| !v.is_empty());
+    }
+
+    /// Anlık görüntü için yüzde geçmişleri (en az iki ölçümü olan pencereler).
+    pub fn trends(&self, now: DateTime<Utc>, keep: impl Fn(&str, &str) -> bool) -> Vec<Trend> {
+        let start = trend_bucket(now) - Duration::seconds(TREND_STEP_SECS * (TREND_POINTS as i64 - 1));
+        let mut out: Vec<Trend> = self
+            .trend
+            .iter()
+            .filter(|(_, v)| v.len() >= 2)
+            .filter_map(|(k, v)| {
+                let (provider, window) = k.split_once('|')?;
+                if !keep(provider, window) {
+                    return None;
+                }
+                let mut values = vec![None; TREND_POINTS];
+                for p in v {
+                    let i = (p.at - start).num_seconds() / TREND_STEP_SECS;
+                    if (0..TREND_POINTS as i64).contains(&i) {
+                        values[i as usize] = Some((p.pct * 10.0).round() / 10.0);
+                    }
+                }
+                Some(Trend {
+                    provider: provider.to_string(),
+                    window: window.to_string(),
+                    start,
+                    step_seconds: TREND_STEP_SECS as u64,
+                    values,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| (&a.provider, &a.window).cmp(&(&b.provider, &b.window)));
+        out
     }
 }
 
@@ -159,5 +225,28 @@ mod tests {
         h.observe(&mut report(10.0, t0 + Duration::hours(1)), t0 - Duration::hours(7));
         h.prune(t0);
         assert!(h.samples.is_empty());
+    }
+
+    #[test]
+    fn trend_buckets_keep_max_and_expire() {
+        let t0 = Utc.with_ymd_and_hms(2026, 11, 6, 9, 10, 0).unwrap();
+        let reset = t0 + Duration::days(5);
+        let mut h = History::default();
+        for (mins, pct) in [(0, 10.0), (30, 14.0), (60, 12.0), (200, 20.0)] {
+            let mut r = report(pct, reset);
+            h.observe(&mut r, t0 + Duration::minutes(mins));
+        }
+        let now = t0 + Duration::minutes(200);
+        let tr = h.trends(now, |_, _| true);
+        assert_eq!(tr.len(), 1);
+        let t = &tr[0];
+        assert_eq!(t.values.len(), 240);
+        // 09:10–10:10 → 09:00 dilimi (en yüksek 14); 12:30 → 12:00 dilimi (son).
+        assert_eq!(t.values[239], Some(20.0));
+        assert_eq!(t.values[238], Some(14.0));
+        assert!(h.trends(now, |p, _| p != "claude").is_empty());
+        // 31 gün sonra silinir.
+        h.prune(now + Duration::days(31));
+        assert!(h.trends(now + Duration::days(31), |_, _| true).is_empty());
     }
 }

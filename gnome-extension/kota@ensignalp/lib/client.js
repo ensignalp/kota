@@ -156,6 +156,15 @@ export class KotaClient {
         return this.call('StopAgent', pid);
     }
 
+    /** `{profiles: [{provider, name, active}], current: {id: email}, providers: [id]}` */
+    async listAccounts() {
+        return JSON.parse(await this.call('ListAccounts'));
+    }
+
+    switchAccount(provider, name) {
+        return this.call('SwitchAccount', provider, name);
+    }
+
     setPaused(paused) {
         return this.call('SetSettings', JSON.stringify({paused}));
     }

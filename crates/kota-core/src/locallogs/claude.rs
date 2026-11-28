@@ -11,8 +11,9 @@ use std::time::SystemTime;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 
-use super::{HOURS, TailState, find_jsonl, hour_index, hours_start, tail_lines};
+use super::{BURN_MINUTES, DayTotal, HOURS, TailState, burn_rate, find_jsonl, hour_index, hours_start, tail_lines};
 use crate::jsonx;
+use crate::pricing::CostSum;
 use crate::model::{LocalUsage, ModelTokens, TokenTotals};
 
 #[derive(Debug, Clone)]
@@ -100,6 +101,9 @@ impl ClaudeLogScanner {
             ..LocalUsage::default()
         };
         let mut window = TokenTotals::default();
+        let (mut cost_today, mut cost_window, mut cost_burn) = (CostSum::default(), CostSum::default(), CostSum::default());
+        let mut burn_tokens = 0u64;
+        let burn_since = now - Duration::minutes(BURN_MINUTES as i64);
         let mut models: HashMap<&str, u64> = HashMap::new();
         for e in unique.values() {
             if e.ts > now + Duration::minutes(5) {
@@ -107,10 +111,16 @@ impl ClaudeLogScanner {
             }
             if e.ts >= today_start {
                 usage.today.add(&e.tokens);
+                cost_today.add(&e.model, &e.tokens);
                 *models.entry(e.model.as_str()).or_default() += e.tokens.total;
             }
             if e.ts >= window_start {
                 window.add(&e.tokens);
+                cost_window.add(&e.model, &e.tokens);
+            }
+            if e.ts >= burn_since {
+                burn_tokens += e.tokens.total;
+                cost_burn.add(&e.model, &e.tokens);
             }
             if let Some(i) = hour_index(now, e.ts) {
                 hourly[i] += e.tokens.total;
@@ -118,6 +128,10 @@ impl ClaudeLogScanner {
             usage.last_activity = usage.last_activity.max(Some(e.ts));
         }
         usage.window = Some(window);
+        usage.cost_today = cost_today.usd();
+        usage.cost_window = cost_window.usd();
+        usage.unpriced_today = cost_today.unpriced_tokens;
+        usage.burn = burn_rate(burn_tokens, &cost_burn);
         let mut top: Vec<ModelTokens> = models
             .into_iter()
             .map(|(model, total)| ModelTokens {
@@ -134,16 +148,16 @@ impl ClaudeLogScanner {
     }
 }
 
-/// Günlük toplam token (geçmiş grafiği): `since`ten beri değişen tüm dosyalar
-/// baştan okunur, mesajlar `message.id` ile tekilleştirilir. `day` bir anı
-/// yerel güne çevirir.
+/// Günlük toplam token ve maliyet (geçmiş grafiği): `since`ten beri değişen
+/// tüm dosyalar baştan okunur, mesajlar `message.id` ile tekilleştirilir.
+/// `day` bir anı yerel güne çevirir.
 pub fn daily_tokens(
     root: &Path,
     since: DateTime<Utc>,
     day: impl Fn(DateTime<Utc>) -> chrono::NaiveDate,
-) -> HashMap<chrono::NaiveDate, u64> {
+) -> HashMap<chrono::NaiveDate, DayTotal> {
     let mut seen: HashSet<String> = HashSet::new();
-    let mut out: HashMap<chrono::NaiveDate, u64> = HashMap::new();
+    let mut out: HashMap<chrono::NaiveDate, DayTotal> = HashMap::new();
     for f in find_jsonl(root, Some(since.into()), 6) {
         let mut tail = TailState::default();
         let _ = tail_lines(&f.path, &mut tail, |line| {
@@ -151,7 +165,9 @@ pub fn daily_tokens(
                 && e.ts >= since
                 && seen.insert(id)
             {
-                *out.entry(day(e.ts)).or_default() += e.tokens.total;
+                let d = out.entry(day(e.ts)).or_default();
+                d.tokens += e.tokens.total;
+                d.cost.add(&e.model, &e.tokens);
             }
         });
     }
@@ -282,6 +298,14 @@ mod tests {
         assert_eq!(u.hourly[15], 100);
         assert_eq!(u.hourly.iter().sum::<u64>(), 110);
         assert_eq!(u.sessions, 2);
+        // Opus 5.5 ($4/$20/$5/$0,20) m1 + Sonnet 5.5 ($2/$10/$2,5/$0,10) m2
+        let m1 = (10.0 * 4.0 + 20.0 * 20.0 + 30.0 * 5.0 + 40.0 * 0.2) / 1e6;
+        let m2 = (1.0 * 2.0 + 2.0 * 10.0 + 3.0 * 2.5 + 4.0 * 0.1) / 1e6;
+        assert!((u.cost_today.unwrap() - (m1 + m2)).abs() < 1e-12);
+        assert!((u.cost_window.unwrap() - m2).abs() < 1e-12);
+        assert_eq!(u.unpriced_today, 0);
+        // Son 15 dakikada etkinlik yok (en yenisi 15:00, şimdi 16:00).
+        assert!(u.burn.is_none());
 
         // Artımlı okuma: yeni satır eklenince yalnızca o işlenir.
         writeln!(
@@ -294,6 +318,23 @@ mod tests {
         let u2 = sc.summarize(now, today, window_start).unwrap();
         assert_eq!(u2.today.total, 120);
         assert_eq!(u2.window.unwrap().total, 20);
+        // 15:50'deki 30 token son 15 dakikada: 2 token/dk.
+        writeln!(
+            f,
+            "{}",
+            line("m5", "2026-11-06T15:50:00Z", "claude-opus-5-5", 0, 30, 0, 0)
+        )
+        .unwrap();
+        f.flush().unwrap();
+        let u3 = sc.summarize(now, today, window_start).unwrap();
+        let b = u3.burn.unwrap();
+        assert!((b.tokens_per_minute - 2.0).abs() < 1e-9);
+        assert!((b.cost_per_hour.unwrap() - 30.0 * 20.0 / 1e6 * 4.0).abs() < 1e-12);
+
+        let daily = daily_tokens(dir.path(), today, |t| t.date_naive());
+        let d = daily[&today.date_naive()];
+        assert_eq!(d.tokens, 150);
+        assert!(d.cost.usd().unwrap() > 0.0);
     }
 
     #[test]

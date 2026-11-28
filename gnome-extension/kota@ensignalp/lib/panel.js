@@ -4,7 +4,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
-import {label, providerIcon, ring, ringColor} from './widgets.js';
+import {label, meter, providerIcon, ring, ringColor} from './widgets.js';
 
 /** En çok dolmuş pencere. */
 export function headline(p) {
@@ -122,6 +122,25 @@ export function renderPanel(box, snapshot, error, settings, strings, extPath) {
             group.add_style_class_name('kota-panel-item-near');
         const showProvider = iconMode !== 'kota';
         const icon = providerIcon(extPath, p.id, {colored, size: 15, name: p.name, styleClass: 'kota-panel-icon'});
+        if (style === 'meter') {
+            // İki çubuk: üstte en kısa pencere (oturum), altta en uzun (haftalık/aylık).
+            if (showProvider)
+                group.add_child(icon);
+            const ws = [...(p.windows ?? [])].sort((a, b) => (a.window_seconds ?? 0) - (b.window_seconds ?? 0));
+            const pick = ws.length > 1 ? [ws[0], ws[ws.length - 1]] : ws;
+            if (pick.length) {
+                const bars = pick.map(x => ({fraction: x.used_percent / 100, color: ringColor(p.id, x, p.stale)}));
+                if (bars.length === 1)
+                    bars.push({fraction: null, color: '#888888'});
+                group.add_child(meter(bars, {size: 16}));
+            } else if (item.balance) {
+                group.add_child(label(compactMoney(strings, item.balance), 'kota-panel-pct kota-sev-normal'));
+            } else {
+                group.add_child(label('!', 'kota-panel-pct kota-sev-critical'));
+            }
+            box.add_child(group);
+            return;
+        }
         if (!showProvider) {
             // Kota logosu kipinde AI logosu gösterilmez; halka biçiminde halka yine çizilir.
             if (style === 'ring' && w)

@@ -1,0 +1,238 @@
+{
+ "userStatus": {
+  "disableTelemetry": true,
+  "name": "Test User",
+  "email": "user@example.com",
+  "planStatus": {
+   "planInfo": {
+    "teamsTier": "TEAMS_TIER_PRO",
+    "planName": "Pro",
+    "hasAutocompleteFastMode": true,
+    "allowStickyPremiumModels": true,
+    "allowPremiumCommandModels": true,
+    "hasTabToJump": true,
+    "maxNumPremiumChatMessages": "-1",
+    "maxNumChatInputTokens": "16384",
+    "maxCustomChatInstructionCharacters": "600",
+    "maxNumPinnedContextItems": "-1",
+    "maxLocalIndexSize": "-1",
+    "monthlyPromptCredits": 50000,
+    "monthlyFlowCredits": 150000,
+    "monthlyFlexCreditPurchaseAmount": 25000,
+    "canBuyMoreCredits": true,
+    "cascadeWebSearchEnabled": true,
+    "canCustomizeAppIcon": true,
+    "cascadeCanAutoRunCommands": true,
+    "canGenerateCommitMessages": true,
+    "knowledgeBaseEnabled": true,
+    "defaultTeamConfig": {
+     "allowMcpServers": true,
+     "allowAutoRunCommands": true,
+     "allowBrowserExperimentalFeatures": true
+    },
+    "canAllowCascadeInBackground": true,
+    "browserEnabled": true
+   },
+   "availablePromptCredits": 500,
+   "availableFlowCredits": 100
+  },
+  "cascadeModelConfigData": {
+   "clientModelConfigs": [
+    {
+     "label": "Gemini 4 Hydrogen (High)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M525"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "New",
+     "tagDescription": "For speed and efficiency in execution tasks",
+     "modelId": "gemini-4-hydrogen-high"
+    },
+    {
+     "label": "Gemini 4 Hydrogen (XHigh)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M528"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "New",
+     "tagDescription": "For speed and efficiency in execution tasks",
+     "modelId": "gemini-4-hydrogen-xhigh"
+    },
+    {
+     "label": "Gemini 4 Hydrogen (Medium)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M526"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "New",
+     "tagDescription": "For speed and efficiency in execution tasks",
+     "modelId": "gemini-4-hydrogen-medium"
+    },
+    {
+     "label": "Gemini 4 Hydrogen (Low)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M527"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "New",
+     "tagDescription": "For speed and efficiency in execution tasks",
+     "modelId": "gemini-4-hydrogen-low"
+    },
+    {
+     "label": "Gemini 3.8 Flash (High)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M318"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "Leaving Soon",
+     "tagDescription": "Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.",
+     "modelId": "gemini-3.8-flash-high"
+    },
+    {
+     "label": "Gemini 3.8 Flash (Medium)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M319"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "Leaving Soon",
+     "tagDescription": "Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.",
+     "modelId": "gemini-3.8-flash-medium"
+    },
+    {
+     "label": "Gemini 3.8 Flash (Low)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M320"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "Leaving Soon",
+     "tagDescription": "Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.",
+     "modelId": "gemini-3.8-flash-low"
+    },
+    {
+     "label": "Claude Sonnet 4.6 (Thinking)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M35"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 0.35,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "Notice",
+     "tagDescription": "Sonnet 5.5 is now available on paid Pro and Ultra plans. Third-party model access will no longer be available on your current plan starting on November 30, 2026.",
+     "modelId": "claude-sonnet-4-6"
+    },
+    {
+     "label": "Claude Opus 4.6 (Thinking)",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M26"
+     },
+     "supportsImages": true,
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "Notice",
+     "tagDescription": "Opus 5.5 is now available on paid Pro and Ultra plans. Third-party model access will no longer be available on your current plan starting on November 30, 2026.",
+     "modelId": "claude-opus-4-6-thinking"
+    },
+    {
+     "label": "GPT-OSS 120B (Medium)",
+     "modelOrAlias": {
+      "model": "MODEL_OPENAI_GPT_OSS_120B_MEDIUM"
+     },
+     "quotaInfo": {
+      "remainingFraction": 1,
+      "resetTime": "2026-12-04T22:48:38Z"
+     },
+     "tagTitle": "Notice",
+     "tagDescription": "GPT-OSS will be removed from Antigravity on November 30, 2026.",
+     "modelId": "gpt-oss-120b-medium"
+    },
+    {
+     "label": "Gemini 4 Carbon",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M670"
+     },
+     "disabled": true,
+     "supportsImages": true,
+     "quotaInfo": {},
+     "tagTitle": "Paid Pro",
+     "tagDescription": "Available on paid Google AI Pro and Ultra plans. Not included with your current plan.",
+     "modelId": "gemini-4-carbon-disabled"
+    },
+    {
+     "label": "Gemini 4 Argon",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M421"
+     },
+     "disabled": true,
+     "supportsImages": true,
+     "quotaInfo": {},
+     "tagTitle": "Paid Pro",
+     "tagDescription": "Available on paid Google AI Pro and Ultra plans. Not included with your current plan.",
+     "modelId": "gemini-4-argon-disabled"
+    },
+    {
+     "label": "Gemini 4 Neon",
+     "modelOrAlias": {
+      "model": "MODEL_PLACEHOLDER_M536"
+     },
+     "disabled": true,
+     "supportsImages": true,
+     "quotaInfo": {},
+     "tagTitle": "Paid Pro",
+     "tagDescription": "Available on paid Google AI Pro and Ultra plans. Not included with your current plan.",
+     "modelId": "gemini-4-neon-disabled"
+    }
+   ],
+   "defaultOverrideModelConfig": {
+    "modelOrAlias": {
+     "model": "MODEL_PLACEHOLDER_M525"
+    }
+   }
+  },
+  "acceptedLatestTermsOfService": true,
+  "userTier": {
+   "id": "g1-plus-tier",
+   "name": "Antigravity Starter Quota",
+   "description": "Antigravity Starter Quota",
+   "upgradeSubscriptionUri": "https://antigravity.google/g1-upgrade",
+   "upgradeSubscriptionText": "Google AI Plus users receive the minimum base limits on Antigravity. You can upgrade to Google AI Pro or above to receive higher rate limits.",
+   "availableCredits": [
+    {
+     "creditType": "GOOGLE_ONE_AI",
+     "minimumCreditAmountForUsage": "50"
+    }
+   ]
+  }
+ }
+}

@@ -107,6 +107,8 @@ struct Cache {
     token: Option<(Secret, DateTime<Utc>)>,
     project: Option<String>,
     plan: Option<String>,
+    /// Hangi hesaba ait (refresh token'ın özeti); hesap değişince önbellek sıfırlanır.
+    owner: Option<u64>,
 }
 
 pub struct GeminiProvider {
@@ -317,6 +319,22 @@ impl Provider for GeminiProvider {
                 return report;
             }
         };
+        // Hesap değiştiyse (ör. Kota hesap profili geçişi) önbelleği bırak.
+        let owner = creds.get("refresh_token").and_then(str_of).map(|r| {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            r.hash(&mut h);
+            h.finish()
+        });
+        {
+            let mut c = self.lock();
+            if c.owner != owner {
+                *c = Cache {
+                    owner,
+                    ..Cache::default()
+                };
+            }
+        }
         let token = match self.access_token(ctx, &creds).await {
             Ok(t) => t,
             Err(f) => {

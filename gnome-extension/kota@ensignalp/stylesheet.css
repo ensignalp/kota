@@ -314,3 +314,113 @@
 .kota-light .kota-range { background-color: rgba(0, 0, 0, 0.05); }
 .kota-light .kota-range-btn { color: rgba(31, 35, 40, 0.7); }
 .kota-light .kota-range-btn:checked { background-color: #ffffff; color: #1f2328; }
+
+/* ---------- Maliyet, hız, kesinti, yüzde geçmişi ---------- */
+.kota-service-row { spacing: 8px; }
+
+/* ---------- Sekmeli düzen (Görünüm → Düzen → Sekmeler) ---------- */
+.kota-menu .kota-root.kota-tabs-layout { spacing: 0; padding: 4px 6px 2px 6px; }
+.kota-sep { height: 1px; margin: 6px 4px; background-color: rgba(255, 255, 255, 0.12); }
+
+.kota-tabs { spacing: 4px; padding-bottom: 2px; }
+.kota-tab-row { spacing: 4px; }
+.kota-tab {
+  border-radius: 10px; padding: 6px 4px 5px 4px;
+  color: rgba(230, 237, 243, 0.78);
+}
+.kota-tab:hover { background-color: rgba(255, 255, 255, 0.07); }
+.kota-tab.selected { background-color: #3584e4; color: #ffffff; }
+.kota-tab.selected:hover { background-color: #3d8ff0; }
+.kota-tab-box { spacing: 3px; }
+.kota-tab-name { font-size: 0.86em; font-weight: 600; }
+.kota-tab.selected .kota-tab-name { font-weight: 700; }
+.kota-tab.selected .kota-letter { background-color: rgba(255, 255, 255, 0.25); }
+
+.kota-section { spacing: 6px; padding: 4px 6px; }
+.kota-section-head { spacing: 8px; }
+.kota-section-title { font-size: 1.12em; font-weight: 700; color: #f0f6fc; }
+.kota-section-right { font-size: 0.9em; color: rgba(230, 237, 243, 0.6); font-feature-settings: "tnum"; }
+.kota-section-body { spacing: 6px; }
+
+.kota-head { spacing: 2px; }
+.kota-head-top { spacing: 8px; }
+.kota-head-name { font-size: 1.25em; font-weight: 800; color: #ffffff; }
+
+.kota-windows { spacing: 14px; }
+.kota-window-title { font-size: 1.12em; font-weight: 700; color: #f0f6fc; }
+.kota-split { spacing: 10px; }
+.kota-row-text { color: #e6edf3; font-feature-settings: "tnum"; }
+.kota-row-dim { color: rgba(230, 237, 243, 0.6); font-feature-settings: "tnum"; }
+.kota-balance-value { font-size: 1.3em; font-weight: 800; color: #ffffff; font-feature-settings: "tnum"; }
+.kota-tabs-layout .kota-dim { font-size: 0.95em; }
+
+.kota-menu-items { spacing: 0; }
+.kota-menu-item { border-radius: 8px; padding: 5px 6px; color: #e6edf3; }
+.kota-menu-item:hover, .kota-menu-item:focus { background-color: rgba(255, 255, 255, 0.09); }
+.kota-menu-item-box { spacing: 10px; }
+.kota-menu-item-icon { color: rgba(230, 237, 243, 0.85); }
+.kota-menu-item-label { font-size: 1.05em; }
+.kota-tabs-layout .kota-footer { padding: 4px 6px 2px 6px; }
+.kota-tabs-layout .kota-filter { margin-top: 4px; }
+
+.kota-light .kota-sep { background-color: rgba(0, 0, 0, 0.12); }
+.kota-light .kota-tab { color: rgba(31, 35, 40, 0.75); }
+.kota-light .kota-tab:hover { background-color: rgba(0, 0, 0, 0.06); }
+.kota-light .kota-tab.selected { background-color: #3584e4; color: #ffffff; }
+.kota-light .kota-section-title,
+.kota-light .kota-head-name,
+.kota-light .kota-window-title,
+.kota-light .kota-row-text,
+.kota-light .kota-balance-value,
+.kota-light .kota-menu-item { color: #1f2328; }
+.kota-light .kota-section-right,
+.kota-light .kota-row-dim { color: rgba(31, 35, 40, 0.6); }
+.kota-light .kota-menu-item-icon { color: rgba(31, 35, 40, 0.8); }
+.kota-light .kota-menu-item:hover,
+.kota-light .kota-menu-item:focus { background-color: rgba(0, 0, 0, 0.07); }
+.kota-row-text.kota-sev-warning, .kota-light .kota-row-text.kota-sev-warning { color: #f5a623; }
+.kota-row-text.kota-sev-critical, .kota-light .kota-row-text.kota-sev-critical { color: #ff5a4f; }
+.kota-row-dim.kota-status-error { color: #d29922; }
+.kota-row-dim.kota-status-expired { color: #f78166; }
+.kota-usage-sub.kota-warn-text, .kota-dim.kota-warn-text { color: #f5a623; }
+
+/* ---------- Çizgi grafik, açıklama, hesap satırı ---------- */
+.kota-legend { spacing: 12px; padding-top: 2px; }
+.kota-legend-item { spacing: 5px; }
+.kota-legend-text { font-size: 0.78em; color: rgba(230, 237, 243, 0.62); }
+.kota-account-row { spacing: 6px; }
+.kota-account-icon { color: rgba(230, 237, 243, 0.6); }
+.kota-account-chip { font-size: 0.8em; }
+.kota-light .kota-legend-text { color: rgba(31, 35, 40, 0.65); }
+.kota-light .kota-account-icon { color: rgba(31, 35, 40, 0.6); }
+
+/* ---------- İstatistik bloğu (haftalık pay, token/maliyet/hız/model kutucukları) ---------- */
+.kota-stats { spacing: 8px; padding-top: 4px; }
+.kota-stat-share { spacing: 6px; }
+.kota-stat-row { spacing: 8px; }
+.kota-stat {
+  background-color: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px; padding: 8px 10px; spacing: 4px;
+}
+.kota-stat.kota-empty { background-color: transparent; border-color: transparent; }
+.kota-stat-title { font-size: 0.78em; font-weight: 600; color: rgba(230, 237, 243, 0.6); }
+.kota-stat-mid { spacing: 6px; }
+.kota-stat-value { font-size: 1.15em; font-weight: 800; color: #ffffff; font-feature-settings: "tnum"; }
+.kota-stat-sub { font-size: 0.76em; color: rgba(230, 237, 243, 0.55); }
+.kota-legend-dot { width: 8px; height: 8px; border-radius: 4px; }
+.kota-light .kota-stat { background-color: rgba(0, 0, 0, 0.035); border-color: rgba(0, 0, 0, 0.06); }
+.kota-light .kota-stat-title, .kota-light .kota-stat-sub { color: rgba(31, 35, 40, 0.6); }
+.kota-light .kota-stat-value { color: #1f2328; }
+
+/* Grafik açıklaması: alan için kare, spline için çizgi */
+.kota-legend-area { width: 9px; height: 9px; border-radius: 3px; }
+.kota-legend-line { width: 14px; height: 3px; border-radius: 2px; }
+
+/* Limit kutucukları (Görünüm → Limit görünümü → Kutucuklar) */
+.kota-stat-value.kota-sev-warning { color: #f5a623; }
+.kota-stat-value.kota-sev-critical { color: #ff5a4f; }
+.kota-stat-value.kota-sev-stale { color: #8b949e; }
+.kota-stat-side { font-size: 0.85em; font-weight: 700; color: rgba(230, 237, 243, 0.75); font-feature-settings: "tnum"; }
+.kota-stat-sub.kota-warn-text { color: #f5a623; }
+.kota-light .kota-stat-side { color: rgba(31, 35, 40, 0.75); }

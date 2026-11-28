@@ -4,6 +4,16 @@
 use chrono::{DateTime, Datelike, Duration, FixedOffset, Utc};
 use kota_core::model::{ProviderReport, Status, UsageWindow};
 
+thread_local! {
+    /// Maliyetlerin gösterileceği para birimi (anlık görüntüden; yoksa USD).
+    /// Her çizici kendi iş parçacığında ayarlayıp kullanır.
+    static FX: std::cell::RefCell<Option<kota_core::model::Fx>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn set_fx(fx: Option<&kota_core::model::Fx>) {
+    FX.with(|f| *f.borrow_mut() = fx.cloned());
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     Tr,
@@ -291,6 +301,129 @@ impl Lang {
         }
     }
 
+    /// `~$12,30` / `~₺624,10` / `~45,10 SAR`: USD tahmini, seçilen para birimine
+    /// çevrilmiş (bkz. [`set_fx`]).
+    pub fn usd(self, amount: f64) -> String {
+        let fx = FX.with(|f| f.borrow().clone());
+        let (amount, symbol, prefix) = match &fx {
+            Some(f) => (amount * f.rate, f.symbol.clone(), f.prefix),
+            None => (amount, "$".to_string(), true),
+        };
+        let n = if amount >= 1000.0 {
+            format!("{amount:.0}")
+        } else {
+            format!("{amount:.2}")
+        };
+        let n = if self.tr() { n.replace('.', ",") } else { n };
+        if prefix {
+            format!("~{symbol}{n}")
+        } else {
+            format!("~{n} {symbol}")
+        }
+    }
+
+    /// "maliyet (API eşdeğeri): bugün ~$12,30 · bu oturumda ~$3,10"
+    pub fn cost_line(self, today: Option<f64>, window: Option<f64>, unpriced: u64) -> Option<String> {
+        if today.is_none() && window.is_none() && unpriced == 0 {
+            return None;
+        }
+        let mut parts = Vec::new();
+        let t = today.map(|c| self.usd(c)).unwrap_or_else(|| "—".into());
+        parts.push(if self.tr() { format!("bugün {t}") } else { format!("{t} today") });
+        if let Some(w) = window {
+            parts.push(if self.tr() {
+                format!("bu oturumda {}", self.usd(w))
+            } else {
+                format!("{} this session", self.usd(w))
+            });
+        }
+        if unpriced > 0 {
+            let n = self.tokens(unpriced);
+            parts.push(if self.tr() {
+                format!("{n} token fiyatsız model")
+            } else {
+                format!("{n} tokens on unpriced models")
+            });
+        }
+        let head = if self.tr() { "maliyet (API eşdeğeri)" } else { "cost (API equivalent)" };
+        Some(format!("{head}: {}", parts.join(" · ")))
+    }
+
+    /// "hız: 120K token/dk · ~$4,20/sa (son 15 dk)"
+    pub fn burn_line(self, b: &kota_core::model::Burn) -> String {
+        let tpm = self.tokens(b.tokens_per_minute.round() as u64);
+        let cost = b
+            .cost_per_hour
+            .map(|c| format!(" · {}/{}", self.usd(c), if self.tr() { "sa" } else { "h" }))
+            .unwrap_or_default();
+        if self.tr() {
+            format!("hız: {tpm} token/dk{cost} (son {} dk)", b.minutes)
+        } else {
+            format!("burn: {tpm} tokens/min{cost} (last {} min)", b.minutes)
+        }
+    }
+
+    /// Durum sayfası satırı (yalnızca kesinti/bakımda gösterilir).
+    pub fn service_line(self, s: &kota_core::model::ServiceStatus) -> String {
+        let what = match (s.indicator.as_str(), self.tr()) {
+            ("minor", true) => "küçük aksaklık",
+            ("minor", false) => "minor issue",
+            ("major", true) => "kısmi kesinti",
+            ("major", false) => "partial outage",
+            ("critical", true) => "büyük kesinti",
+            ("critical", false) => "major outage",
+            ("maintenance", true) => "bakım",
+            ("maintenance", false) => "maintenance",
+            (_, true) => "durum bilinmiyor",
+            (_, false) => "unknown status",
+        };
+        let head = if self.tr() { "hizmet durumu" } else { "service status" };
+        format!("{head}: {what} — {} ({})", s.description, s.url)
+    }
+
+    /// "son 30 gün: 952M token · ~$1234 (95M token fiyatsız modelde)"
+    pub fn history_line(self, days: usize, tokens: u64, cost: Option<f64>, unpriced: u64) -> String {
+        let t = self.tokens(tokens);
+        let c = cost.map(|c| format!(" · {}", self.usd(c))).unwrap_or_default();
+        let u = if unpriced > 0 && cost.is_some() {
+            let n = self.tokens(unpriced);
+            if self.tr() {
+                format!(" ({n} token fiyatsız modelde)")
+            } else {
+                format!(" ({n} tokens on unpriced models)")
+            }
+        } else {
+            String::new()
+        };
+        if self.tr() {
+            format!("son {days} gün: {t} token{c}{u}")
+        } else {
+            format!("last {days} days: {t} tokens{c}{u}")
+        }
+    }
+
+    /// Durum satırı için kısa pencere adı.
+    pub fn window_short(self, w: &UsageWindow) -> String {
+        match (w.id.as_str(), self.tr()) {
+            ("session", true) => "5s".into(),
+            ("session", false) => "5h".into(),
+            ("weekly", true) => "Hft".into(),
+            ("weekly", false) => "Wk".into(),
+            ("monthly", true) => "Ay".into(),
+            ("monthly", false) => "Mo".into(),
+            ("daily", true) => "Gün".into(),
+            ("daily", false) => "Day".into(),
+            _ => {
+                let l = self.window_label(w);
+                if l.chars().count() > 8 {
+                    l.chars().take(7).collect::<String>() + "…"
+                } else {
+                    l
+                }
+            }
+        }
+    }
+
     pub fn weekly_share(self) -> &'static str {
         if self.tr() { "haftalık pay" } else { "weekly share" }
     }
@@ -299,6 +432,7 @@ impl Lang {
         match (id, self.tr()) {
             ("extra_usage", true) => "Ek kullanım".into(),
             ("credits", true) => "Kredi".into(),
+            ("account", true) => "Hesap".into(),
             _ => fallback.to_string(),
         }
     }

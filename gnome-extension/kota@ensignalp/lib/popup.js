@@ -11,8 +11,10 @@ import {headline} from './panel.js';
 import {paceOf, progressLine} from './progress.js';
 import {paceText} from './summary.js';
 import {
-    VERTICAL, agentIconId, barChart, card, iconButton, ink, label, miniBars, providerIcon, ring, ringColor,
+    VERTICAL, agentIconId, card, chartLegend, iconButton, ink, label, lineChart, miniBars, phGicon, phIcon, providerIcon,
+    ring, ringColor,
 } from './widgets.js';
+import {statsBlock, windowTiles} from './stats.js';
 
 const TILE_BARS = 12;
 
@@ -96,15 +98,29 @@ function treeRow(ancestors, last, elbow, content) {
     return row;
 }
 
-function dim(text, extra = '') {
+export function dim(text, extra = '') {
     const l = label(text, `kota-dim ${extra}`.trim());
     l.clutter_text.line_wrap = true;
     return l;
 }
 
-function needsAction(p) {
+export function needsAction(p) {
     return p.status === 'not_connected' || p.status === 'expired';
 }
+
+/** Grafikteki spline serisinin rengi (birikimli toplam / maliyet). */
+const SPLINE_COLOR = '#a78bfa';
+
+/** Saat etiketi: `03:00`. */
+function clock(ms) {
+    return `${String(new Date(ms).getHours()).padStart(2, '0')}:00`;
+}
+
+/** Durum sayfasında kesinti var mı (bakım hariç). */
+export function hasIncident(p) {
+    return ['minor', 'major', 'critical'].includes(p?.service?.indicator);
+}
+
 
 export class KotaPopup {
     /**
@@ -151,11 +167,11 @@ export class KotaPopup {
         this._subtitle = label(s.t('paused'), 'kota-subtitle kota-paused', {visible: false});
         header.add_child(this._subtitle);
         header.add_child(new St.Widget({x_expand: true}));
-        this._pauseBtn = iconButton('media-playback-pause-symbolic', s.t('pause'), () => this._actions.togglePause());
+        this._pauseBtn = iconButton('pause', s.t('pause'), () => this._actions.togglePause());
         header.add_child(this._pauseBtn);
-        this._refreshBtn = iconButton('view-refresh-symbolic', s.t('refresh_now'), () => this._actions.refresh());
+        this._refreshBtn = iconButton('arrow-clockwise', s.t('refresh_now'), () => this._actions.refresh());
         header.add_child(this._refreshBtn);
-        header.add_child(iconButton('emblem-system-symbolic', s.t('settings'), () => this._actions.openSettings()));
+        header.add_child(iconButton('gear', s.t('settings'), () => this._actions.openSettings()));
         this.actor.add_child(header);
 
         this._tiles = new St.BoxLayout({style_class: 'kota-tiles', x_expand: true});
@@ -198,7 +214,7 @@ export class KotaPopup {
             hint_text: s.t('filter_hint'),
             can_focus: true,
             x_expand: true,
-            primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', icon_size: 14}),
+            primary_icon: phIcon('magnifying-glass', 14),
             text: this._filter,
         });
         this._entry.clutter_text.connect('text-changed', () => {
@@ -236,9 +252,10 @@ export class KotaPopup {
     update(snapshot, error) {
         this._snapshot = snapshot;
         this._error = error;
+        this._strings.setFx(snapshot?.fx);
         const s = this._strings;
         const paused = Boolean(snapshot?.paused);
-        this._pauseBtn.child.icon_name = paused ? 'media-playback-start-symbolic' : 'media-playback-pause-symbolic';
+        this._pauseBtn.child.gicon = phGicon(paused ? 'play' : 'pause');
         this._pauseBtn.accessible_name = paused ? s.t('resume') : s.t('pause');
         this._subtitle.visible = paused;
         this._renderTiles();
@@ -284,9 +301,18 @@ export class KotaPopup {
         const act = snap?.activity;
         const hourly = act?.hourly ?? [];
         const accent = this._settings.get_string('accent-color');
-        this._tiles.add_child(this._tile(s.t('tile_tokens'), act ? s.tokens(act.today_tokens) : s.t('tile_none'), {
+        const tokensTile = this._tile(s.t('tile_tokens'), act ? s.tokens(act.today_tokens) : s.t('tile_none'), {
             side: hourly.length ? miniBars(hourly.slice(-TILE_BARS), {accent}) : null,
-        }));
+        });
+        const foot = [];
+        if (act?.today_cost !== null && act?.today_cost !== undefined)
+            foot.push(s.usd(act.today_cost));
+        const tpm = (snap?.providers ?? []).reduce((a, p) => a + (p.local?.burn?.tokens_per_minute ?? 0), 0);
+        if (tpm > 0)
+            foot.push(s.fmt('burn_value', {n: s.tokens(Math.round(tpm))}));
+        if (foot.length)
+            tokensTile.add_child(dim(foot.join(' · '), 'kota-tile-foot'));
+        this._tiles.add_child(tokensTile);
 
         // En yakın sıfırlama (veri olan pencereler arasında)
         let next = null;
@@ -297,7 +323,7 @@ export class KotaPopup {
                     next = {ms, p, w};
             }
         }
-        const value = next ? s.shortDuration((next.ms - Date.now()) / 1000 + 30) : s.t('tile_none');
+        const value = next ? s.resetShort((next.ms - Date.now()) / 1000 + 30, this._settings.get_string('reset-format')) : s.t('tile_none');
         const side = next ? providerIcon(this._extPath, next.p.id, {size: 14, name: next.p.name}) : null;
         const tile = this._tile(s.t('tile_reset'), value, {side});
         if (next)
@@ -349,6 +375,8 @@ export class KotaPopup {
             text.add_child(label(caption, 'kota-usage-caption'));
         if (sub)
             text.add_child(label(sub, `kota-usage-sub ${subClass}`));
+        if (hasIncident(p))
+            text.add_child(label(`⚠ ${s.serviceLabel(p.service)}`, 'kota-usage-sub kota-warn-text'));
         row.add_child(text);
         btn.set_child(row);
         btn.connect('clicked', () => {
@@ -420,6 +448,8 @@ export class KotaPopup {
         else
             sub = label(s.status(p), 'kota-usage-sub');
         names.add_child(sub);
+        if (hasIncident(p))
+            names.add_child(label(`⚠ ${s.serviceLabel(p.service)}`, 'kota-usage-sub kota-warn-text'));
         top.add_child(names);
         const remaining = this._settings.get_boolean('show-remaining');
         let value = s.status(p), cls = 'kota-usage-bar-value';
@@ -468,6 +498,46 @@ export class KotaPopup {
                 row.add_child(new St.Widget({x_expand: true, style_class: 'kota-usage-cell kota-empty'}));
     }
 
+    /** Hesap profilleri (servis); açılır pencere her açıldığında yenilenir. */
+    loadAccounts() {
+        this._actions.listAccounts?.()
+            .then(d => {
+                this._accounts = d;
+                // Kart düzeninde kullanım kartı, sekmeli düzende seçili sağlayıcı bölümü.
+                if (this._provider)
+                    this._renderProvider();
+                else if (this._usage)
+                    this._renderUsage();
+            })
+            .catch(() => {});
+    }
+
+    /** "Hesap: ad" + diğer profillere geçiş düğmeleri; profil yoksa null. */
+    _accountRow(p) {
+        const s = this._strings;
+        const data = this._accounts;
+        if (!data)
+            return null;
+        const mine = (data.profiles ?? []).filter(x => x.provider === p.id);
+        const current = data.current?.[p.id];
+        if (!mine.length)
+            return null;
+        const active = mine.find(x => x.active)?.name ?? current ?? '—';
+        const row = new St.BoxLayout({x_expand: true, style_class: 'kota-account-row'});
+        row.add_child(phIcon('user-switch', 13, 'kota-account-icon'));
+        row.add_child(label(`${s.t('accounts_head')}: ${active}`, 'kota-dim', {x_expand: true}));
+        for (const prof of mine.filter(x => !x.active && x.name !== active)) {
+            const b = new St.Button({style_class: 'kota-port kota-account-chip', label: prof.name, can_focus: true,
+                accessible_name: `${s.t('account_switch')}: ${prof.name}`});
+            b.connect('clicked', () => {
+                b.reactive = false;
+                Promise.resolve(this._actions.switchAccount?.(p.id, prof.name)).finally(() => this.loadAccounts());
+            });
+            row.add_child(b);
+        }
+        return row;
+    }
+
     _detail(p) {
         const s = this._strings;
         const box = new St.BoxLayout({orientation: VERTICAL, style_class: 'kota-detail', x_expand: true});
@@ -479,6 +549,19 @@ export class KotaPopup {
         head.add_child(new St.Widget({x_expand: true}));
         head.add_child(label(`● ${s.status(p)}`, `kota-status kota-status-${p.status}`));
         box.add_child(head);
+        const accounts = this._accountRow(p);
+        if (accounts)
+            box.add_child(accounts);
+        const svc = s.serviceLabel(p.service);
+        if (svc) {
+            const row = new St.BoxLayout({x_expand: true, style_class: 'kota-service-row'});
+            row.add_child(label(`⚠ ${s.t('service_head')}: ${svc} — ${p.service.description}`,
+                `kota-dim ${hasIncident(p) ? 'kota-warn-text' : ''}`, {x_expand: true}));
+            const open = new St.Button({style_class: 'kota-port', label: s.t('service_open'), can_focus: true});
+            open.connect('clicked', () => this._actions.openUrl(p.service.url));
+            row.add_child(open);
+            box.add_child(row);
+        }
         if (p.stale && p.fetched_at) {
             const src = p.source === 'local_logs' ? `${s.t('local_log')} · ` : '';
             box.add_child(dim(src + s.staleSince(p.fetched_at)));
@@ -486,7 +569,13 @@ export class KotaPopup {
         if ((p.status === 'error' || p.status === 'unsupported') && p.message)
             box.add_child(dim(p.message));
         const remaining = this._settings.get_boolean('show-remaining');
-        for (const w of p.windows ?? []) {
+        const asTiles = this._settings.get_string('window-style') === 'tiles';
+        const winTiles = asTiles
+            ? windowTiles(p, s, {remaining, showPace: this._settings.get_boolean('show-pace')})
+            : null;
+        if (winTiles)
+            box.add_child(winTiles);
+        for (const w of asTiles ? [] : p.windows ?? []) {
             const wr = new St.BoxLayout({orientation: VERTICAL, style_class: 'kota-window', x_expand: true});
             const top = new St.BoxLayout({x_expand: true});
             top.add_child(label(s.windowLabel(w), 'kota-window-label', {x_expand: true}));
@@ -519,14 +608,11 @@ export class KotaPopup {
                 t += ` / ${s.money(b.budget, b.currency)} ${s.t('budget')}`;
             box.add_child(label(t, 'kota-strong-small'));
         }
-        const shares = (p.details ?? []).filter(d => d.id.startsWith('weekly_share:'));
-        if (shares.length)
-            box.add_child(dim(`${s.t('weekly_share')}: ${shares.map(d => `${d.label} ${s.detailValue(d.value)}`).join(' · ')}`));
         for (const d of (p.details ?? []).filter(x => !x.id.startsWith('weekly_share:')))
             box.add_child(dim(`${s.detailLabel(d)}: ${s.detailValue(d.value)}`));
-        const local = s.localLine(p.local);
-        if (local)
-            box.add_child(dim(local));
+        const stats = statsBlock(p, s, this._settings.get_string('accent-color'), {shares: !asTiles});
+        if (stats)
+            box.add_child(stats);
         if (needsAction(p)) {
             const b = new St.Button({style_class: 'kota-pill-btn', label: `${s.connectLabel(p)}…`, x_align: Clutter.ActorAlign.START});
             b.connect('clicked', () => this._actions.connect(p.id));
@@ -562,25 +648,37 @@ export class KotaPopup {
             return;
         }
         const startMs = parseTime(act.start);
+        // Alan: saatlik token · spline: gün içinde biriken toplam (kendi ölçeğinde).
+        const cumulative = [];
+        values.reduce((acc, v) => {
+            cumulative.push(acc + v);
+            return acc + v;
+        }, 0);
         const setRight = i => {
             if (i === null) {
                 this._activity.right.text = `${act.sessions} ${s.t('sessions')}`;
             } else {
                 const h = startMs + i * 3600000;
-                this._activity.right.text = `${s.hourLabel(h)} · ${s.tokens(values[i])}`;
+                this._activity.right.text = `${s.hourLabel(h)} · ${s.tokens(values[i])} · Σ ${s.tokens(cumulative[i])}`;
             }
         };
         setRight(null);
-        body.add_child(barChart(values, {
-            height: 92,
-            accent: this._settings.get_string('accent-color'),
+        const accent = this._settings.get_string('accent-color');
+        body.add_child(lineChart([
+            {values, color: accent},
+            {values: cumulative, color: SPLINE_COLOR, axis: 'right'},
+        ], {
+            height: 150,
             onHover: i => setRight(i),
+            label: i => clock(startMs + i * 3600000),
+            formatLeft: v => s.tokens(Math.round(v)),
+            formatRight: v => s.tokens(Math.round(v)),
         }));
-        const axis = new St.BoxLayout({x_expand: true, style_class: 'kota-axis'});
-        axis.add_child(dim(s.hourLabel(startMs), 'kota-axis-label'));
-        axis.add_child(new St.Widget({x_expand: true}));
-        axis.add_child(dim(s.t('now'), 'kota-axis-label'));
-        body.add_child(axis);
+        const total = cumulative[cumulative.length - 1] ?? 0;
+        body.add_child(chartLegend([
+            {color: accent, text: `${s.t('legend_hourly')} · ${s.t('legend_avg')} ${s.tokens(Math.round(total / values.length))}${s.t('per_hour')}`},
+            {color: SPLINE_COLOR, text: `${s.t('legend_cumulative')} · ${s.tokens(total)}`, line: true},
+        ]));
     }
 
     /** Son `days` günün günlük token grafiği ve haftalık karşılaştırma. */
@@ -592,31 +690,38 @@ export class KotaPopup {
         const [y, m, d] = (act.daily_start ?? '').split('-').map(Number);
         const firstMs = new Date(y, (m || 1) - 1, d || 1).getTime() + (all.length - values.length) * 86400000;
         const total = values.reduce((a, b) => a + b, 0);
+        const costs = (act.daily_cost ?? []).slice(-days);
         const setRight = i => {
-            this._activity.right.text = i === null ? s.tokens(total)
-                : `${s.dayLabel(firstMs + i * 86400000, true)} · ${s.tokens(values[i])}`;
+            if (i === null) {
+                this._activity.right.text = s.tokens(total);
+                return;
+            }
+            let t = `${s.dayLabel(firstMs + i * 86400000, true)} · ${s.tokens(values[i])}`;
+            if (costs[i] > 0)
+                t += ` · ${s.usd(costs[i])}`;
+            this._activity.right.text = t;
         };
         setRight(null);
         if (!total) {
             body.add_child(dim(s.t('no_activity')));
             return;
         }
-        body.add_child(barChart(values, {
-            height: 92,
-            accent: this._settings.get_string('accent-color'),
-            highlight: 1,
+        const accent = this._settings.get_string('accent-color');
+        const hasCost = costs.length === values.length && costs.some(c => c > 0);
+        const series = [{values, color: accent}];
+        if (hasCost)
+            series.push({values: costs, color: SPLINE_COLOR, axis: 'right'});
+        body.add_child(lineChart(series, {
+            height: 150,
             onHover: i => setRight(i),
+            label: i => s.dayLabel(firstMs + i * 86400000, true),
+            formatLeft: v => s.tokens(Math.round(v)),
+            formatRight: hasCost ? v => s.usd(v).replace(/^~/, '') : null,
         }));
-        const axis = new St.BoxLayout({x_expand: true, style_class: 'kota-axis'});
-        if (days === 7) {
-            values.forEach((_v, i) => axis.add_child(label(s.dayLabel(firstMs + i * 86400000),
-                'kota-dim kota-axis-label kota-axis-day', {x_expand: true})));
-        } else {
-            axis.add_child(dim(s.dayLabel(firstMs, true), 'kota-axis-label'));
-            axis.add_child(new St.Widget({x_expand: true}));
-            axis.add_child(dim(s.t('now'), 'kota-axis-label'));
-        }
-        body.add_child(axis);
+        const legend = [{color: accent, text: s.t('legend_daily')}];
+        if (hasCost)
+            legend.push({color: SPLINE_COLOR, text: s.t('stat_cost'), line: true});
+        body.add_child(chartLegend(legend));
         // Bu hafta ile geçen haftanın karşılaştırması (son 7 gün / önceki 7 gün).
         const week = all.slice(-7).reduce((a, b) => a + b, 0);
         const prev = all.slice(-14, -7).reduce((a, b) => a + b, 0);
@@ -632,6 +737,13 @@ export class KotaPopup {
             }
         }
         parts.push(`${s.t('daily_avg')} ${s.tokens(Math.round(total / days))}`);
+        const costSum = costs.reduce((a, b) => a + b, 0);
+        if (costSum > 0) {
+            let c = `${s.usd(costSum)} (${s.t('cost_head')})`;
+            if (act.unpriced_tokens)
+                c += ` · ${s.fmt('cost_unpriced', {n: s.tokens(act.unpriced_tokens)})}`;
+            parts.push(c);
+        }
         body.add_child(dim(parts.join(' · '), cls));
     }
 
@@ -682,7 +794,7 @@ export class KotaPopup {
             const gh = new St.BoxLayout({x_expand: true, style_class: 'kota-group-head'});
             gh.add_child(nodeIcon(new St.Bin({
                 style_class: 'kota-folder',
-                child: new St.Icon({icon_name: 'folder-symbolic', icon_size: 14}),
+                child: phIcon('folder', 14),
             }), true));
             const names = new St.BoxLayout({x_expand: true, style_class: 'kota-group-names', y_align: Clutter.ActorAlign.START});
             names.add_child(label(grp.project, 'kota-strong'));
@@ -719,7 +831,7 @@ export class KotaPopup {
         const row = new St.BoxLayout({x_expand: true, style_class: 'kota-node'});
         row.add_child(nodeIcon(new St.Bin({
             style_class: 'kota-node-icon',
-            child: new St.Icon({icon_name: 'folder-symbolic', icon_size: 12}),
+            child: phIcon('folder', 12),
         }), true));
         const text = new St.BoxLayout({x_expand: true, style_class: 'kota-node-text', y_align: Clutter.ActorAlign.START});
         text.add_child(label(node.focus.name, 'kota-node-name'));
@@ -730,7 +842,7 @@ export class KotaPopup {
         if (node.focus.at)
             text.add_child(label(s.ago(node.focus.at), 'kota-dim kota-path'));
         row.add_child(text);
-        const open = iconButton('folder-open-symbolic', s.t('open_folder'), () => this._actions.openPath(node.focus.path),
+        const open = iconButton('folder-open', s.t('open_folder'), () => this._actions.openPath(node.focus.path),
             'kota-icon-btn kota-node-open');
         row.add_child(open);
         return row;
@@ -765,9 +877,9 @@ export class KotaPopup {
             text.add_child(chips);
         }
         row.add_child(text);
-        row.add_child(iconButton('media-playback-stop-symbolic', s.t('stop'), () => this._actions.stopAgent(a.pid),
+        row.add_child(iconButton('stop', s.t('stop'), () => this._actions.stopAgent(a.pid),
             'kota-icon-btn kota-stop'));
-        row.add_child(iconButton('folder-open-symbolic', s.t('open_folder'),
+        row.add_child(iconButton('folder-open', s.t('open_folder'),
             () => this._actions.openPath(focus?.path ?? a.cwd), 'kota-icon-btn kota-go'));
         return row;
     }
