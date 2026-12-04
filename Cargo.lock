@@ -2329,7 +2329,7 @@ dependencies = [
 
 [[package]]
 name = "kota"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2348,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "kota-core"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2368,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "kota-win"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",

@@ -1,6 +1,6 @@
 # Maintainer: Muhammed Alparslan <ensignalp at users dot noreply dot github dot com>
 pkgname=kota
-pkgver=0.6.0
+pkgver=0.7.1
 pkgrel=1
 pkgdesc="AI usage limits in the GNOME top bar (Claude, Codex, Gemini, Copilot, API balances)"
 arch=('x86_64' 'aarch64')

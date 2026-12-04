@@ -5,9 +5,10 @@
   "shell-version": [
     "48",
     "49",
-    "50"
+    "50",
+    "51"
   ],
   "settings-schema": "org.gnome.shell.extensions.kota",
   "url": "https://github.com/ensignalp/kota",
-  "version-name": "0.7.0"
+  "version-name": "0.7.1"
 }

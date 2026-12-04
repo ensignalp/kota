@@ -126,14 +126,18 @@ Codex · Free  ● bağlı · 23:56
 - `crates/kota`: CLI ve D-Bus servisi (tek binary).
 - `crates/kota-win`: Windows uygulaması (Tauri; görev çubuğu simgesi + açılır pencere).
   Çekirdek, hesaplar, alt proje tespiti ve TR/EN metinleri Linux sürümüyle ortaktır.
-- `gnome-extension/kota@ensignalp`: GNOME 48–50 eklentisi. **Binary içermez**;
+- `gnome-extension/kota@ensignalp`: GNOME 48–51 eklentisi. **Binary içermez**;
   yalnızca servisi dinler (extensions.gnome.org kuralı).
 
 ## Kurulum
 
 Kota her Linux dağıtımında çalışır: servis **statik** bir ikilidir (glibc/OpenSSL
-bağımlılığı yok, x86_64 ve aarch64), eklenti GNOME Shell 48–50 ister. GNOME
+bağımlılığı yok, x86_64 ve aarch64), eklenti GNOME Shell 48–51 ister. GNOME
 kullanmıyorsanız CLI ve Waybar modülü yine çalışır.
+
+> **Fedora 45 / GNOME 51:** Eklenti "uyumsuz" ya da "OUT OF DATE" görünüyorsa
+> **0.7.1 veya üstünü** kurun (aşağıdaki tek komut en yeni sürümü kurar), sonra oturumu
+> kapatıp açın. GNOME 51 desteği 0.7.1 ile geldi.
 
 **Tek komut (her dağıtım, sudo gerekmez):**
 
