@@ -7,6 +7,7 @@
 import Cairo from 'cairo';
 import St from 'gi://St';
 
+import {animatedFraction} from './anim.js';
 import {parseTime} from './i18n.js';
 import {hexToRgba, ink} from './widgets.js';
 
@@ -54,22 +55,24 @@ function roundedBar(cr, x, y, w, h) {
  * @param {string} o.color dolgu rengi (#rrggbb)
  * @param {number|null} [o.pace] tempo işareti konumu (0–1)
  * @param {number} [o.height] çizgi kalınlığı (px)
+ * @param {string|null} [o.key] gösterge kimliği: değer değişince yumuşakça kayar
  * @param {number[]} [o.track] iz rengi [r, g, b, a] (0–1)
  */
-export function progressLine({fraction, color, pace = null, height = 6, track = null}) {
+export function progressLine({fraction, color, pace = null, height = 6, track = null, key = null}) {
     track ??= ink(0.08);
     const rich = height >= 6;
     const pad = pace !== null ? 5 : rich ? 3 : 1;
-    const f = Math.max(0, Math.min(1, fraction ?? 0));
     const area = new St.DrawingArea({
         style_class: 'kota-progress',
         x_expand: true,
         height: height + pad * 2,
     });
+    const shown = animatedFraction(area, key, Math.max(0, Math.min(1, fraction ?? 0)));
     const [r, g, b] = hexToRgba(color);
     const [dr, dg, db] = hexToRgba(darken(color, 0.28));
     const [lr, lg, lb] = hexToRgba(lighten(color, 0.3));
     area.connect('repaint', a => {
+        const f = shown();
         const cr = a.get_context();
         const [w, hh] = a.get_surface_size();
         const k = hh / (height + pad * 2);

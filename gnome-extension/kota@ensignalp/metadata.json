@@ -10,5 +10,5 @@
   ],
   "settings-schema": "org.gnome.shell.extensions.kota",
   "url": "https://github.com/ensignalp/kota",
-  "version-name": "0.7.1"
+  "version-name": "0.8.0"
 }

@@ -20,17 +20,19 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import {BlurWatcher} from './lib/blur.js';
+import {clearAnim} from './lib/anim.js';
+import {BlurWatcher, solidMenuColors} from './lib/blur.js';
 import {KotaClient} from './lib/client.js';
 import {KotaDateMenuSection} from './lib/datemenu.js';
 import {Strings, parseTime, resolveLanguage} from './lib/i18n.js';
+import {stopLive} from './lib/live.js';
 import {renderPanel} from './lib/panel.js';
 import {KotaPopup} from './lib/popup.js';
 import {KotaTabsPopup} from './lib/popup-tabs.js';
 import {KotaQuickSettings} from './lib/quicksettings.js';
 import {clearIconCache, setBarMode, setLight} from './lib/widgets.js';
 
-/** Menü açıkken göreli zamanların ("3 sa 18 dk") yenilenme aralığı. */
+/** Menü açıkken bölümlerin gözden geçirilme aralığı (kalan süreler zaten saniyede bir yenilenir: lib/live.js). */
 const TICK_SECONDS = 30;
 /** Sıfırlanma zamanı bu kadar oynarsa hâlâ aynı dönem sayılır (API milisaniye oynatıyor). */
 const SAME_PERIOD_MS = 30 * 60 * 1000;
@@ -66,6 +68,8 @@ class KotaIndicator extends PanelMenu.Button {
 
         this.menu.connectObject('open-state-changed', (_menu, open) => {
             if (open) {
+                this.applyBackground();
+                ctx.actions.sync();
                 this._popup.update(ctx.state.snapshot, ctx.state.error);
                 this._popup.loadAccounts?.();
                 this._startTick();
@@ -91,19 +95,28 @@ class KotaIndicator extends PanelMenu.Button {
      * Blur My Shell uyumlu arka plan. Zemin `menu.box` (popup-menu-content)
      * üzerindedir; BMS bulanıklığı tam bu öğenin arkasına, kendi köşe
      * yarıçapıyla koyar. Yarı saydam kipte aynı yarıçap satır içi verilir ki
-     * zemin ile bulanıklık kenarları üst üste otursun.
+     * zemin ile bulanıklık kenarları üst üste otursun. Bulanıklık yoksa (BMS
+     * kapalı ya da güç tasarrufunda durmuş) zemin GNOME'un menü rengidir, opak.
      */
     applyBackground() {
         const st = this._ctx.settings;
         const mode = st.get_string('popup-background');
-        const bms = this._ctx.blur.state;
+        const {blur} = this._ctx;
+        const bms = blur.state;
         const box = this.menu.box;
         this.menu.actor.bin.style = null;
-        const glass = mode === 'translucent' || (mode === 'auto' && bms.active);
+        const glass = bms.active ? mode !== 'opaque' : mode === 'translucent' && !blur.powerSaver;
         const light = this._ctx.isLight();
         if (!glass) {
             this.menu.actor.remove_style_class_name('kota-glass');
-            box.style = bms.active && bms.radius !== null ? `border-radius: ${bms.radius}px;` : null;
+            const parts = [];
+            if (mode !== 'opaque') {
+                const {background, border} = solidMenuColors(light);
+                parts.push(`background-color: ${background};`, `border-color: ${border};`);
+            }
+            if (bms.active && bms.radius !== null)
+                parts.push(`border-radius: ${bms.radius}px;`);
+            box.style = parts.join(' ') || null;
             return;
         }
         this.menu.actor.add_style_class_name('kota-glass');
@@ -115,9 +128,15 @@ class KotaIndicator extends PanelMenu.Button {
         box.style = style;
     }
 
-    update() {
+    /** `force` değilse panel yalnızca gösterdiği veri değişince yeniden kurulur. */
+    update(force = true) {
         const {settings, strings, state, extPath} = this._ctx;
-        renderPanel(this._labels, state.snapshot, state.error, settings, strings, extPath);
+        const shown = JSON.stringify([state.snapshot?.paused, Boolean(state.error), state.snapshot?.providers?.map(p =>
+            [p.id, p.status, p.stale, p.windows, p.balance])]);
+        if (force || shown !== this._shown) {
+            renderPanel(this._labels, state.snapshot, state.error, settings, strings, extPath);
+            this._shown = shown;
+        }
         if (this.menu.isOpen)
             this._popup.update(state.snapshot, state.error);
     }
@@ -162,6 +181,7 @@ export default class KotaExtension extends Extension {
             strings: new Strings(resolveLanguage(settings.get_string('language'))),
             state: {snapshot: null, error: null},
             actions: {
+                sync: () => this._client?.fetch(),
                 refresh: () => this._client?.refresh(),
                 togglePause: () => this._client?.setPaused(!this._ctx.state.snapshot?.paused).catch(e => this._fail(e)),
                 openSettings: () => {
@@ -190,6 +210,7 @@ export default class KotaExtension extends Extension {
         setBarMode(settings.get_string('bar-colors'));
         setLight(this._ctx.isLight());
         St.Settings.get().connectObject('notify::color-scheme', () => this._onSettingChanged('popup-theme'), this);
+        St.ThemeContext.get_for_stage(global.stage).connectObject('changed', () => this._indicator?.applyBackground(), this);
         this._ctx.blur = new BlurWatcher(Main.extensionManager, () => this._indicator?.applyBackground());
 
         this._syncPlacement();
@@ -208,6 +229,7 @@ export default class KotaExtension extends Extension {
     disable() {
         Main.wm.removeKeybinding('toggle-shortcut');
         St.Settings.get().disconnectObject(this);
+        St.ThemeContext.get_for_stage(global.stage).disconnectObject(this);
         this._settings?.disconnectObject(this);
         this._client?.destroy();
         this._client = null;
@@ -215,6 +237,8 @@ export default class KotaExtension extends Extension {
         this._destroyQuickSettings();
         this._destroyDateMenu();
         this._ctx?.blur?.destroy();
+        stopLive();
+        clearAnim();
         clearIconCache();
         this._ctx = null;
         this._settings = null;
@@ -244,6 +268,11 @@ export default class KotaExtension extends Extension {
         const box = st.get_string('panel-position');
         const index = st.get_int('panel-index');
         this._indicator = new KotaIndicator(this._ctx);
+        // Kabuk kapanırken göstergeyi panel yok eder; ölü öğeye dokunma.
+        this._indicator.connect('destroy', actor => {
+            if (this._indicator === actor)
+                this._indicator = null;
+        });
         Main.panel.addToStatusArea(this.uuid, this._indicator, index, box);
     }
 
@@ -343,8 +372,8 @@ export default class KotaExtension extends Extension {
 
     // ------------------------------------------------------------ veri
 
-    _broadcast() {
-        this._indicator?.update();
+    _broadcast(force = true) {
+        this._indicator?.update(force);
         this._qs?.update(this._ctx.state.snapshot);
         this._dateMenu?.update(this._ctx.state.snapshot);
     }
@@ -352,13 +381,13 @@ export default class KotaExtension extends Extension {
     _onSnapshot(snapshot) {
         const previous = this._ctx.state.snapshot;
         this._ctx.state = {snapshot, error: null};
-        this._broadcast();
+        this._broadcast(false);
         this._notify(previous, snapshot);
     }
 
     _onError(error) {
         this._ctx.state = {snapshot: this._ctx.state.snapshot, error};
-        this._broadcast();
+        this._broadcast(false);
     }
 
     // ------------------------------------------------------------ eylemler

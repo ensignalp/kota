@@ -3,9 +3,11 @@
 
 import Cairo from 'cairo';
 import Clutter from 'gi://Clutter';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {parseTime} from './i18n.js';
+import {liveLabel} from './live.js';
 import {paceOf, progressLine} from './progress.js';
 import {paceText} from './summary.js';
 import {VERTICAL, hexToRgba, ink, label, miniBars, ringColor} from './widgets.js';
@@ -73,6 +75,10 @@ function tile(title, value, sub = '', extra = null) {
     const t = new St.BoxLayout({orientation: VERTICAL, style_class: 'kota-stat', x_expand: true});
     const top = new St.BoxLayout({x_expand: true});
     top.add_child(label(title, 'kota-stat-title', {x_expand: true}));
+    if (extra?.corner) {
+        extra.corner.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        top.add_child(extra.corner);
+    }
     t.add_child(top);
     const mid = new St.BoxLayout({x_expand: true, style_class: 'kota-stat-mid'});
     mid.add_child(label(value, `kota-stat-value ${extra?.valueClass ?? ''}`, {x_expand: true, y_align: Clutter.ActorAlign.END}));
@@ -82,7 +88,9 @@ function tile(title, value, sub = '', extra = null) {
     if (extra?.bar)
         t.add_child(extra.bar);
     if (sub)
-        t.add_child(label(sub, `kota-stat-sub ${extra?.subClass ?? ''}`));
+        t.add_child(typeof sub === 'function'
+            ? liveLabel(sub, `kota-stat-sub ${extra?.subClass ?? ''}`)
+            : label(sub, `kota-stat-sub ${extra?.subClass ?? ''}`));
     return t;
 }
 
@@ -122,30 +130,30 @@ export function windowTiles(p, s, {remaining = false, showPace = true} = {}) {
         const shown = remaining ? Math.max(0, 100 - w.used_percent) : w.used_percent;
         const sev = p.stale || w.estimated ? 'kota-sev-stale' : `kota-sev-${w.severity}`;
         const pace = showPace && !p.stale ? paceOf(w) : null;
-        let sub = '';
+        const paceNote = pace !== null ? paceText(s, w) : '';
+        const withPace = t => [t, paceNote].filter(Boolean).join(' · ');
+        // Sağ üstte yenilenmeye kalan süre (uyarı alt satırdayken de görünsün).
+        const resetMs = parseTime(w.resets_at);
+        const counting = !p.stale && resetMs > Date.now();
+        let sub = paceNote;
         let subClass = '';
         if (w.exhausts_at && !p.stale) {
             sub = s.exhausts(w.exhausts_at);
             subClass = 'kota-warn-text';
         } else if (p.stale && p.fetched_at) {
-            sub = s.asOf(p.fetched_at);
+            sub = withPace(s.asOf(p.fetched_at));
         } else if (w.resets_at) {
-            sub = s.resetsIn(w.resets_at);
+            sub = () => withPace(counting ? s.resets(w.resets_at) : s.resetsIn(w.resets_at));
         }
-        const paceNote = pace !== null ? paceText(s, w) : '';
-        if (paceNote && !subClass)
-            sub = sub ? `${sub} · ${paceNote}` : paceNote;
-        // Sağ üstte yenilenmeye kalan süre (uyarı alt satırdayken de görünsün).
-        const resetMs = w.resets_at ? parseTime(w.resets_at) - Date.now() : NaN;
-        const side = Number.isFinite(resetMs) && resetMs > 0 && !p.stale
-            ? label(`⟳ ${s.duration(resetMs / 1000 + 30)}`, 'kota-stat-side kota-stat-reset') : null;
-        if (side && !subClass && sub === s.resetsIn(w.resets_at))
-            sub = s.resets(w.resets_at);
+        const corner = counting
+            ? liveLabel(() => `⟳ ${s.countdown((resetMs - Date.now()) / 1000).join(' ').trim()}`, 'kota-stat-side kota-stat-reset')
+            : null;
         tiles.push(tile(s.windowLabel(w), `${s.percent(shown, w.estimated)}${remaining ? ` ${s.t('left')}` : ''}`, sub, {
             valueClass: sev,
             subClass,
-            side,
-            bar: progressLine({fraction: w.used_percent / 100, color: ringColor(p.id, w, p.stale), pace, height: 6}),
+            corner,
+            bar: progressLine({fraction: w.used_percent / 100, color: ringColor(p.id, w, p.stale), pace, height: 6,
+                key: `tile|${p.id}|${w.id}`}),
         }));
     }
     const shares = weeklyShares(p);

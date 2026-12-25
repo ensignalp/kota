@@ -7,7 +7,9 @@ import GLib from 'gi://GLib';
 export const BUS_NAME = 'io.github.ensignalp.Kota';
 export const OBJECT_PATH = '/io/github/ensignalp/Kota';
 const SCHEMA_VERSION = 1;
-const RETRY_SECONDS = 30;
+/** Servise ulaşılamazsa bekleme: 2, 4, 8… en fazla 60 sn. */
+const RETRY_MIN = 2;
+const RETRY_MAX = 60;
 
 const KotaIface = `
 <node>
@@ -81,12 +83,16 @@ export class KotaClient {
         this._proxy = null;
         this._signalId = 0;
         this._retryId = 0;
+        this._retrySeconds = RETRY_MIN;
+        this._starting = false;
+        this._fetching = false;
         this._destroyed = false;
     }
 
     async start() {
-        if (this._destroyed || this._proxy)
+        if (this._destroyed || this._proxy || this._starting)
             return;
+        this._starting = true;
         try {
             this._proxy = await newProxy(this._cancellable);
         } catch (e) {
@@ -95,6 +101,8 @@ export class KotaClient {
                 this._scheduleRetry();
             }
             return;
+        } finally {
+            this._starting = false;
         }
         if (this._destroyed) {
             this._proxy = null;
@@ -111,6 +119,9 @@ export class KotaClient {
     async fetch() {
         if (!this._proxy)
             return this.start();
+        if (this._fetching)
+            return undefined;
+        this._fetching = true;
         try {
             const [json] = await this._proxy.GetSnapshotAsync();
             this._deliver(json);
@@ -119,6 +130,8 @@ export class KotaClient {
                 this._onError(describe(e));
                 this._scheduleRetry();
             }
+        } finally {
+            this._fetching = false;
         }
         return undefined;
     }
@@ -182,17 +195,19 @@ export class KotaClient {
             return;
         }
         this._clearRetry();
+        this._retrySeconds = RETRY_MIN;
         this._onSnapshot(snapshot);
     }
 
     _scheduleRetry() {
         if (this._retryId || this._destroyed)
             return;
-        this._retryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, RETRY_SECONDS, () => {
+        this._retryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._retrySeconds, () => {
             this._retryId = 0;
             this.fetch();
             return GLib.SOURCE_REMOVE;
         });
+        this._retrySeconds = Math.min(RETRY_MAX, this._retrySeconds * 2);
     }
 
     _clearRetry() {

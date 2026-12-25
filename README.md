@@ -81,10 +81,13 @@ ve Claude Code oturum dökümündeki dosya yollarından bulunur.
   kotayı okuyup kapatır. Ayarlardan kapatılırsa bir daha başlatılmaz.
 - **Para birimi**: maliyet tahminleri TL, Euro, riyal, dinar ve diğer 30 para biriminde gösterilebilir
   (Ayarlar → Servis → Para birimi; günlük kur: open.er-api.com).
-- **Yenilenme süresi biçimi**: özet kutucuğunda yuvarlanmış (1 sa 56 dk → 2 sa) ya da tam süre.
+- **Yenilenme süresi**: özet kutucuğunda canlı geri sayım ("2 sa 47 dk", son saatte dakika ve saniye);
+  istenirse yuvarlanmış (1 sa 56 dk → 2 sa).
 - **Spline + alan grafiği**: son 24 saatte saatlik token alanı ve gün içinde biriken toplam
   (kendi ölçeğinde); 7 / 30 günde günlük token alanı ve günlük maliyet. Kılavuz çizgileri, iki
   yanda ölçek değerleri, üzerine gelince değer.
+- **Daraltılabilir bölümler**: AI kullanımı, etkinlik, canlı ajanlar ve istatistikler başlığa
+  tıklayınca katlanır; durum hatırlanır.
 - **Limite duyarlı renkler**: çubuk ve halkalar doldukça yeşil → sarı → turuncu → kırmızı.
 - **Panel simgesi**: AI logosu, Kota logosu ya da Kota + AI logoları. Biçim olarak
   "iki çubuklu gösterge" de seçilebilir: yazısız, üstte oturum, altta haftalık limit.
@@ -93,7 +96,8 @@ ve Claude Code oturum dökümündeki dosya yollarından bulunur.
 İlerleme çizgileri tempo işaretli: işaret, pencerenin geçen süresine göre eşit hızla
 kullanılsaydı nerede olunacağını gösterir. Arka plan **Blur My Shell** ile uyumludur:
 BMS açılır pencere bulanıklığı açıksa Kota yarı saydamlaşır ve BMS'in köşe
-yarıçapını kullanır (Ayarlar → Görünüm → Arka plan).
+yarıçapını kullanır (Ayarlar → Görünüm → Arka plan). Bulanıklık kapalıysa ya da güç
+tasarrufunda durduysa zemin GNOME'un varsayılan menü rengidir, opak.
 
 Sağlayıcılar **Ayarlar → Sağlayıcılar**'dan açılır; anahtarlar GNOME
 Anahtarlığı'nda saklanır. Hangi sağlayıcının ve hangi pencerenin (5 saat,

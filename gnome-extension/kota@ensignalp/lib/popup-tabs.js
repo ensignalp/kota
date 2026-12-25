@@ -7,8 +7,10 @@
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
+import {collapsible} from './collapse.js';
+import {liveLabel} from './live.js';
 import {headline} from './panel.js';
-import {KotaPopup, dim, hasIncident, needsAction} from './popup.js';
+import {KotaPopup, dim, hasIncident, needsAction, visibleData} from './popup.js';
 import {statsBlock, windowTiles} from './stats.js';
 import {paceOf, progressLine} from './progress.js';
 import {paceText} from './summary.js';
@@ -39,12 +41,17 @@ function section(title, rightText = '') {
     return {card: c, body, right, head, title: titleLabel};
 }
 
+/** Metin ya da saniyede bir yenilenen metin işlevi. */
+function textLabel(text, cls, props = {}) {
+    return (typeof text === 'function' ? liveLabel : label)(text, cls, props);
+}
+
 /** Sol ve sağ metinli satır ("%2 kullanıldı ······ 3 sa sonra yenilenir"). */
 function splitRow(left, right, leftClass = 'kota-row-text', rightClass = 'kota-row-dim') {
     const row = new St.BoxLayout({x_expand: true, style_class: 'kota-split'});
-    row.add_child(label(left, leftClass, {x_expand: true}));
+    row.add_child(textLabel(left, leftClass, {x_expand: true}));
     if (right)
-        row.add_child(label(right, rightClass));
+        row.add_child(textLabel(right, rightClass));
     return row;
 }
 
@@ -78,11 +85,12 @@ export class KotaTabsPopup extends KotaPopup {
             this._range.add_child(b);
         }
         this._activity.head.insert_child_at_index(this._range, 1);
+        collapsible(this._activity, 'activity', this._settings, () => this._renderActivity());
         this.actor.add_child(this._activity.card);
 
         this._liveSep = separator();
         this.actor.add_child(this._liveSep);
-        this._live = section(s.t('card_live'));
+        this._live = collapsible(section(s.t('card_live')), 'live', this._settings);
         this._liveScroll = new St.ScrollView({
             style_class: 'kota-scroll',
             hscrollbar_policy: St.PolicyType.NEVER,
@@ -170,10 +178,12 @@ export class KotaTabsPopup extends KotaPopup {
         this._pauseItem._icon.gicon = phGicon(paused ? 'play' : 'pause');
         this._pauseItem._label.text = paused ? s.t('resume') : s.t('pause');
         this._pickSelected();
-        this._renderTabs();
-        this._renderProvider();
-        this._renderActivity();
-        this._renderLive();
+        const providers = snapshot?.providers?.map(p => visibleData(p, p.id === this._selected));
+        this._draw('tabs', [providers?.map(p => ({...p, local: null})), this._selected, this._shared()], () => this._renderTabs());
+        this._draw('provider', [providers?.find(p => p.id === this._selected), this._selected, paused, this._shared(),
+            snapshot?.activity?.daily, snapshot?.activity?.daily_cost], () => this._renderProvider());
+        this._drawActivity();
+        this._drawLive();
         this._renderFooter();
     }
 
@@ -221,6 +231,7 @@ export class KotaTabsPopup extends KotaPopup {
             fraction: frac,
             color: w ? ringColor(p.id, w, p.stale) : '#8b949e',
             height: 3,
+            key: `tab|${p.id}`,
             track: selected ? [1, 1, 1, 0.3] : ink(0.12),
         }));
         btn.set_child(col);
@@ -317,8 +328,10 @@ export class KotaTabsPopup extends KotaPopup {
         sec.add_child(top);
         let status;
         if (p.status === 'ok') {
-            const at = p.fetched_at ?? this._snapshot.generated_at;
-            status = s.fmt('updated_ago', {when: s.ago(at)});
+            status = () => {
+                const at = this._snapshot?.providers?.find(x => x.id === p.id)?.fetched_at ?? this._snapshot?.generated_at;
+                return s.fmt('updated_ago', {when: s.ago(at)});
+            };
         } else {
             status = capitalize(s.status(p));
         }
@@ -350,12 +363,13 @@ export class KotaTabsPopup extends KotaPopup {
             color: ringColor(p.id, w, p.stale),
             pace: showPace ? paceOf(w) : null,
             height: 6,
+            key: `line|${p.id}|${w.id}`,
         }));
         const remaining = this._settings.get_boolean('show-remaining');
         const shown = remaining ? Math.max(0, 100 - w.used_percent) : w.used_percent;
         const left = `${s.percent(shown, w.estimated)} ${remaining ? s.t('left') : s.t('used')}`;
         const sev = p.stale || w.estimated ? '' : ` kota-sev-${w.severity}`;
-        const right = p.stale && p.fetched_at ? s.asOf(p.fetched_at) : w.resets_at ? capitalize(s.resetsIn(w.resets_at)) : '';
+        const right = p.stale && p.fetched_at ? s.asOf(p.fetched_at) : w.resets_at ? () => capitalize(s.resetsIn(w.resets_at)) : '';
         box.add_child(splitRow(left, right, `kota-row-text${sev}`));
         if (w.exhausts_at && !p.stale) {
             box.add_child(dim(s.exhausts(w.exhausts_at), 'kota-warn-text'));
@@ -410,7 +424,7 @@ export class KotaTabsPopup extends KotaPopup {
             {shares: this._settings.get_string('window-style') !== 'tiles'});
         if (!stats && !month)
             return null;
-        const sec = section(s.t('card_tokens'));
+        const sec = collapsible(section(s.t('card_tokens')), 'stats', this._settings);
         if (p.local?.cost_today !== null && p.local?.cost_today !== undefined)
             sec.right.text = s.usd(p.local.cost_today);
         if (stats)

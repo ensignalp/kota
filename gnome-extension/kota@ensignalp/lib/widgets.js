@@ -6,6 +6,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import {animatedFraction} from './anim.js';
+
 /** Logosu olan sağlayıcılar (icons/providers/<id>.svg ve <id>-symbolic.svg). */
 const ICONS = new Set(['claude', 'codex', 'gemini', 'copilot', 'deepseek', 'openrouter', 'moonshot', 'zai',
     'siliconflow', 'openai', 'anthropic', 'antigravity']);
@@ -147,9 +149,9 @@ export function ringColor(providerId, w, stale) {
 
 /**
  * Yüzde halkası. `fraction` 0–1; `null` ise yalnız iz (veri yok).
- * Ortasına `child` (logo) konur.
+ * Ortasına `child` (logo) konur. `key` verilirse değer değişince yumuşakça kayar.
  */
-export function ring({size = 56, thickness = 4, fraction = null, color = '#5b9cff', child = null, dashed = false}) {
+export function ring({size = 56, thickness = 4, fraction = null, color = '#5b9cff', child = null, dashed = false, key = null}) {
     const bin = new St.Widget({
         layout_manager: new Clutter.BinLayout(),
         width: size,
@@ -157,6 +159,7 @@ export function ring({size = 56, thickness = 4, fraction = null, color = '#5b9cf
         y_align: Clutter.ActorAlign.CENTER,
     });
     const area = new St.DrawingArea({width: size, height: size});
+    const shown = animatedFraction(area, fraction === null ? null : key, fraction ?? 0);
     area.connect('repaint', a => {
         const cr = a.get_context();
         const [w, h] = a.get_surface_size();
@@ -174,7 +177,7 @@ export function ring({size = 56, thickness = 4, fraction = null, color = '#5b9cf
             cr.setDash([], 0);
             const [cR, cG, cB, cA] = hexToRgba(color);
             cr.setSourceRGBA(cR, cG, cB, cA);
-            const f = Math.min(1, Math.max(0.012, fraction));
+            const f = Math.min(1, Math.max(0.012, shown()));
             cr.arc(w / 2, h / 2, r, -Math.PI / 2, -Math.PI / 2 + f * 2 * Math.PI);
             cr.stroke();
         }

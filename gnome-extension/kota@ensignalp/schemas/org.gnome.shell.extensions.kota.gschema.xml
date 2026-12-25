@@ -69,8 +69,12 @@
     </key>
     <key name="reset-format" type="s">
       <choices><choice value="rounded"/><choice value="exact"/></choices>
-      <default>'rounded'</default>
-      <summary>Reset countdown in the summary tile: rounded to the nearest unit, or exact</summary>
+      <default>'exact'</default>
+      <summary>Reset countdown in the summary tile: rounded to the nearest unit, or exact and live</summary>
+    </key>
+    <key name="collapsed-sections" type="as">
+      <default>[]</default>
+      <summary>Popup sections the user has collapsed (usage, activity, live, stats)</summary>
     </key>
     <key name="notify-incident" type="b">
       <default>true</default>

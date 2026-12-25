@@ -4,12 +4,15 @@
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
+import {liveLabel} from './live.js';
 import {panelWindows} from './panel.js';
 import {paceDelta, paceOf, progressLine} from './progress.js';
 import {VERTICAL, label, providerIcon, ringColor} from './widgets.js';
 
+/** `text` işlev ise etiket kendini saniyede bir yeniler. */
 function small(text, extra = '') {
-    const l = label(text, `kota-sum-small ${extra}`.trim());
+    const cls = `kota-sum-small ${extra}`.trim();
+    const l = typeof text === 'function' ? liveLabel(text, cls) : label(text, cls);
     l.clutter_text.line_wrap = true;
     return l;
 }
@@ -109,17 +112,20 @@ export function renderSummary(box, snapshot, {extPath, settings, strings, full =
                 height: 6,
                 track: [0.5, 0.5, 0.5, 0.28],
             }));
-            const bits = [];
-            if (p.stale && p.fetched_at)
-                bits.push(s.staleSince(p.fetched_at));
-            else if (w.resets_at)
-                bits.push(s.resetsIn(w.resets_at));
-            if (w.exhausts_at && !p.stale)
-                bits.push(s.exhausts(w.exhausts_at));
-            else if (showPace && !p.stale && paceText(s, w))
-                bits.push(paceText(s, w));
-            if (bits.length)
-                row.add_child(small(bits.join(' · '), w.exhausts_at && !p.stale ? 'kota-warn-text' : ''));
+            const text = () => {
+                const bits = [];
+                if (p.stale && p.fetched_at)
+                    bits.push(s.staleSince(p.fetched_at));
+                else if (w.resets_at)
+                    bits.push(s.resetsIn(w.resets_at));
+                if (w.exhausts_at && !p.stale)
+                    bits.push(s.exhausts(w.exhausts_at));
+                else if (showPace && !p.stale && paceText(s, w))
+                    bits.push(paceText(s, w));
+                return bits.join(' · ');
+            };
+            if (text())
+                row.add_child(small(text, w.exhausts_at && !p.stale ? 'kota-warn-text' : ''));
         }
         box.add_child(row);
     }

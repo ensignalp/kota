@@ -5,7 +5,7 @@
 %global uuid kota@ensignalp
 
 Name:           kota
-Version:        0.7.1
+Version:        0.8.0
 Release:        1%{?dist}
 Summary:        AI usage limits in the GNOME top bar (Claude, Codex, Gemini, Copilot…)
 License:        MIT
@@ -75,6 +75,11 @@ cargo test --release --locked
 %{_datadir}/glib-2.0/schemas/org.gnome.shell.extensions.kota.gschema.xml
 
 %changelog
+* Fri Dec 25 2026 Muhammed Alparslan <ensignalp@users.noreply.github.com> - 0.8.0-1
+- Live reset countdown with minutes, collapsible popup sections, smooth value
+  changes, redraws only when data changes, faster service reconnect.
+- Solid GNOME menu background when blur is off or paused by power saver.
+
 * Fri Dec 04 2026 Muhammed Alparslan <ensignalp@users.noreply.github.com> - 0.7.1-1
 - GNOME Shell 51 support (Fedora 45).
 

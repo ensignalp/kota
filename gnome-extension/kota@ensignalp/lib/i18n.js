@@ -29,6 +29,7 @@ const TEXT = {
         used: 'kullanıldı',
         updated_ago: 'Güncellendi: {when}',
         card_tokens: 'Token',
+        card_stats: 'İstatistikler',
         tokens_30d: 'Son 30 gün (tümü): {n} token',
         card_extra: 'Ek bilgiler',
         menu_connect: 'Bağlan…',
@@ -58,7 +59,7 @@ const TEXT = {
         prefs_reset_format: 'Yenilenme süresi',
         prefs_reset_format_sub: 'Özet kutucuğunda kalan süre',
         reset_rounded: 'Yuvarlanmış (1 sa 56 dk → 2 sa)',
-        reset_exact: 'Tam (1 sa 56 dk)',
+        reset_exact: 'Canlı (1 sa 56 dk)',
         prefs_currency: 'Para birimi',
         prefs_currency_sub: 'Maliyet tahminleri günlük kurla çevrilir (open.er-api.com)',
         prefs_accounts_all: 'Tüm sağlayıcılar',
@@ -295,7 +296,7 @@ const TEXT = {
         bg_auto: 'Otomatik (Blur My Shell ile uyumlu)',
         bg_translucent: 'Yarı saydam',
         bg_opaque: 'Opak',
-        prefs_background_sub: 'Otomatik: Blur My Shell açılır pencere bulanıklığı açıksa saydamlaşır ve onun köşe yarıçapını kullanır',
+        prefs_background_sub: 'Otomatik: Blur My Shell açılır pencere bulanıklığı açıksa saydamlaşır ve onun köşe yarıçapını kullanır. Bulanıklık yoksa ya da güç tasarrufunda durduysa GNOME\'un menü rengi',
         prefs_opacity: 'Saydamlık katmanı (%)',
         prefs_usage_style: 'Kullanım kartı',
         style_rings: 'Halkalar',
@@ -327,6 +328,7 @@ const TEXT = {
         used: 'used',
         updated_ago: 'Updated {when}',
         card_tokens: 'Tokens',
+        card_stats: 'Statistics',
         tokens_30d: 'Last 30 days (all): {n} tokens',
         card_extra: 'Details',
         menu_connect: 'Connect…',
@@ -356,7 +358,7 @@ const TEXT = {
         prefs_reset_format: 'Reset countdown',
         prefs_reset_format_sub: 'Time left shown in the summary tile',
         reset_rounded: 'Rounded (1h 56m → 2h)',
-        reset_exact: 'Exact (1h 56m)',
+        reset_exact: 'Live (1h 56m)',
         prefs_currency: 'Currency',
         prefs_currency_sub: 'Cost estimates are converted at the daily rate (open.er-api.com)',
         prefs_accounts_all: 'All providers',
@@ -589,7 +591,7 @@ const TEXT = {
         bg_auto: 'Automatic (Blur My Shell aware)',
         bg_translucent: 'Translucent',
         bg_opaque: 'Opaque',
-        prefs_background_sub: 'Automatic: turns translucent and uses its corner radius when Blur My Shell popup blur is on',
+        prefs_background_sub: 'Automatic: turns translucent and uses its corner radius when Blur My Shell popup blur is on. Without blur, or while power saver pauses it, the GNOME menu color',
         prefs_opacity: 'Tint layer (%)',
         prefs_usage_style: 'Usage card',
         style_rings: 'Rings',
@@ -801,6 +803,23 @@ export class Strings {
         return this.tr ? '<1 dk' : '<1m';
     }
 
+    /**
+     * Canlı geri sayım, iki parça: `['2 sa', '47 dk']`; son bir saatte dakika ve
+     * saniye, bir günden uzunsa gün ve saat. Kutucukta ikinci parça küçük yazılır.
+     */
+    countdown(seconds) {
+        const secs = Math.max(0, Math.floor(seconds));
+        const [ud, uh, um, us] = this.tr ? [' g', ' sa', ' dk', ' sn'] : ['d', 'h', 'm', 's'];
+        const d = Math.floor(secs / 86400), h = Math.floor(secs / 3600) % 24, m = Math.floor(secs / 60) % 60;
+        if (d > 0)
+            return [`${d}${ud}`, `${h}${uh}`];
+        if (h > 0)
+            return [`${h}${uh}`, `${m}${um}`];
+        if (m > 0)
+            return [`${m}${um}`, `${secs % 60}${us}`];
+        return [`${secs}${us}`, ''];
+    }
+
     /** Kutucuk için tek birimli kısa süre: `2 g`, `4 sa`, `37 dk`. */
     shortDuration(seconds) {
         const mins = Math.max(0, Math.floor(seconds / 60));
@@ -820,7 +839,7 @@ export class Strings {
         const left = (ms - nowMs) / 1000;
         if (left <= 0)
             return this.t('reset_done');
-        const dur = this.duration(left + 30);
+        const dur = this.duration(left);
         return this.tr ? `${dur} sonra yenilenir` : `resets in ${dur}`;
     }
 
@@ -832,7 +851,7 @@ export class Strings {
         if (left <= 0)
             return this.t('reset_done');
         const when = this.when(ms, nowMs);
-        const dur = this.duration(left + 30);
+        const dur = this.duration(left);
         return this.tr ? `Yenilenme: ${when} (${dur})` : `Resets ${when} (${dur})`;
     }
 
@@ -895,12 +914,10 @@ export class Strings {
     }
 
     /**
-     * Özet kutucuğu için kalan süre. `rounded`: en yakın tek birime yuvarlar
-     * (1 sa 56 dk → 2 sa, 1 sa 23 dk → 1 sa, 3 g 23 sa → 4 g); `exact`: iki birim.
+     * Özet kutucuğu için yuvarlanmış kalan süre, en yakın tek birim
+     * (1 sa 56 dk → 2 sa, 1 sa 23 dk → 1 sa, 3 g 23 sa → 4 g).
      */
-    resetShort(seconds, mode = 'rounded') {
-        if (mode === 'exact')
-            return this.duration(seconds);
+    resetShort(seconds) {
         const mins = Math.max(0, seconds / 60);
         const [ud, uh, um] = this.tr ? [' g', ' sa', ' dk'] : ['d', 'h', 'm'];
         if (mins < 60)

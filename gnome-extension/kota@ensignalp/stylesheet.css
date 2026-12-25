@@ -78,6 +78,7 @@
 .kota-tile-badge.kota-live { color: #3fb950; }
 .kota-tile-bottom { spacing: 4px; }
 .kota-tile-value { font-size: 1.7em; font-weight: 700; color: #ffffff; font-feature-settings: "tnum"; }
+.kota-tile-minor { font-size: 1.05em; font-weight: 700; color: rgba(230, 237, 243, 0.78); padding-bottom: 2px; font-feature-settings: "tnum"; }
 .kota-tile-unit { font-size: 0.9em; color: rgba(230, 237, 243, 0.6); padding-bottom: 4px; }
 .kota-tile-side { font-size: 0.88em; color: rgba(230, 237, 243, 0.62); padding-bottom: 4px; }
 .kota-tile-foot { font-size: 0.8em; }
@@ -279,6 +280,7 @@
 .kota-light .kota-node-name,
 .kota-light .kota-usage-bar-name { color: #1f2328; }
 .kota-light .kota-tile-title,
+.kota-light .kota-tile-minor,
 .kota-light .kota-card-right,
 .kota-light .kota-usage-caption { color: rgba(31, 35, 40, 0.8); }
 .kota-light .kota-dim,
@@ -422,5 +424,14 @@
 .kota-stat-value.kota-sev-critical { color: #ff5a4f; }
 .kota-stat-value.kota-sev-stale { color: #8b949e; }
 .kota-stat-side { font-size: 0.85em; font-weight: 700; color: rgba(230, 237, 243, 0.75); font-feature-settings: "tnum"; }
+.kota-stat-side.kota-stat-reset { font-size: 0.76em; }
 .kota-stat-sub.kota-warn-text { color: #f5a623; }
 .kota-light .kota-stat-side { color: rgba(31, 35, 40, 0.75); }
+
+/* ---------- Daraltılabilir bölüm başlıkları ---------- */
+.kota-fold { border-radius: 8px; padding: 2px 6px 2px 0; }
+.kota-fold:hover, .kota-fold:focus { background-color: rgba(255, 255, 255, 0.07); }
+.kota-fold-box { spacing: 6px; }
+.kota-caret { color: rgba(230, 237, 243, 0.6); }
+.kota-light .kota-fold:hover, .kota-light .kota-fold:focus { background-color: rgba(0, 0, 0, 0.06); }
+.kota-light .kota-caret { color: rgba(31, 35, 40, 0.6); }
